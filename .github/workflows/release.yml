@@ -69,6 +69,9 @@ jobs:
       - name: Download Tectonic sidecar for ${{ matrix.target }}
         run: node scripts/fetch-tectonic.mjs --target ${{ matrix.target }}
 
+      - name: Download Biber sidecar for ${{ matrix.target }}
+        run: node scripts/fetch-biber.mjs --target ${{ matrix.target }}
+
       - name: Build and upload Tauri bundles
         uses: tauri-apps/tauri-action@v0
         env:
