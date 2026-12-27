@@ -1,0 +1,30 @@
+# Maintainer: Arthur Barata <https://github.com/baratarthur/localtex>
+pkgname=localtex-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Editor LaTeX local com preview em tempo real e servidor MCP embutido"
+arch=('x86_64')
+url="https://github.com/baratarthur/localtex"
+license=('MIT')
+depends=(
+  'cairo'
+  'gdk-pixbuf2'
+  'glib2'
+  'gtk3'
+  'hicolor-icon-theme'
+  'libayatana-appindicator'
+  'openssl'
+  'webkit2gtk-4.1'
+)
+optdepends=(
+  'texlive-binextra: suporte ao compilador latexmk (alem do Tectonic embutido)'
+)
+provides=('localtex')
+conflicts=('localtex')
+options=('!strip')
+source=("${pkgname}-${pkgver}.deb::https://github.com/baratarthur/localtex/releases/download/v${pkgver}/LocalTeX_${pkgver}_amd64.deb")
+sha256sums=('SKIP')
+
+package() {
+  tar -xf "${srcdir}/data.tar."* -C "${pkgdir}"
+}

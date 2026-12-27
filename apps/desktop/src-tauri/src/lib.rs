@@ -833,21 +833,57 @@ fn collect_locks(
         .collect()
 }
 
-/// Localiza o binário sidecar `tectonic` tanto em modo `tauri dev` quanto no bundle final.
+/// Localiza o binário sidecar `tectonic` tanto em modo `tauri dev` quanto no bundle final
+/// em Windows, macOS (Apple Silicon / Intel) e Linux.
 fn resolve_tectonic_sidecar() -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
 
+    let platform_names: &[&str] = if cfg!(target_os = "windows") {
+        &[
+            "tectonic.exe",
+            "tectonic-x86_64-pc-windows-msvc.exe",
+            "tectonic-aarch64-pc-windows-msvc.exe",
+        ]
+    } else if cfg!(target_os = "macos") {
+        if cfg!(target_arch = "aarch64") {
+            &[
+                "tectonic",
+                "tectonic-aarch64-apple-darwin",
+                "tectonic-x86_64-apple-darwin",
+            ]
+        } else {
+            &[
+                "tectonic",
+                "tectonic-x86_64-apple-darwin",
+                "tectonic-aarch64-apple-darwin",
+            ]
+        }
+    } else if cfg!(target_arch = "aarch64") {
+        &[
+            "tectonic",
+            "tectonic-aarch64-unknown-linux-gnu",
+            "tectonic-x86_64-unknown-linux-gnu",
+        ]
+    } else {
+        &[
+            "tectonic",
+            "tectonic-x86_64-unknown-linux-gnu",
+            "tectonic-aarch64-unknown-linux-gnu",
+        ]
+    };
+
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            candidates.push(dir.join("tectonic.exe"));
-            candidates.push(dir.join("tectonic-x86_64-pc-windows-msvc.exe"));
-            candidates.push(dir.join("tectonic"));
+            for name in platform_names {
+                candidates.push(dir.join(name));
+            }
         }
     }
 
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    candidates.push(manifest_dir.join("binaries").join("tectonic-x86_64-pc-windows-msvc.exe"));
-    candidates.push(manifest_dir.join("binaries").join("tectonic.exe"));
+    let binaries_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries");
+    for name in platform_names {
+        candidates.push(binaries_dir.join(name));
+    }
 
     candidates.into_iter().find(|p| p.is_file())
 }

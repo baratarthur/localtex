@@ -25,6 +25,175 @@ O **LocalTeX** combina uma aplicação desktop (**Tauri v2** + backend **Rust**)
 
 ---
 
+## Instalação (Windows, macOS e Linux)
+
+Baixe o instalador da sua plataforma na página de **[GitHub Releases](https://github.com/baratarthur/localtex/releases)**. Todos os pacotes já incluem o compilador **Tectonic** embutido.
+
+| Plataforma | Arquivo | Observações |
+| :--- | :--- | :--- |
+| **Windows (x64)** | `LocalTeX_<versão>_x64_en-US.msi` | Instalador MSI padrão (WiX). |
+| **macOS (Apple Silicon — M1/M2/M3/M4)** | `LocalTeX_<versão>_aarch64.dmg` | Arraste `LocalTeX.app` para `Applications`. |
+| **macOS (Intel)** | `LocalTeX_<versão>_x64.dmg` | Arraste `LocalTeX.app` para `Applications`. |
+| **Linux (Arch / universal)** | `LocalTeX_<versão>_amd64.AppImage` | Dê permissão (`chmod +x LocalTeX_*.AppImage`) e execute. No Arch, se necessário instale `fuse2` (`sudo pacman -S fuse2`). |
+| **Linux (Arch — pacote nativo)** | `packaging/arch/PKGBUILD` | Instale nativamente via `cd packaging/arch && makepkg -si` após publicar a release correspondente. |
+| **Linux (Ubuntu / Debian)** | `LocalTeX_<versão>_amd64.deb` | Instale com `sudo apt install ./LocalTeX_*_amd64.deb`. |
+
+### Como abrir sem assinatura digital (Windows e macOS)
+
+Como o LocalTeX é um projeto independente e **ainda não possui certificado pago de assinatura de código**, o Windows e o macOS exibem um aviso de segurança na primeira abertura:
+
+- **Windows (Microsoft Defender SmartScreen — "O Windows protegeu o computador"):**
+  1. Na janela azul do SmartScreen, clique em **"Mais informações"** (*More info*).
+  2. Clique em **"Executar assim mesmo"** (*Run anyway*).
+  3. *(Opcional via PowerShell, antes de abrir o instalador):*
+     ```powershell
+     Unblock-File .\LocalTeX_*_x64_*.msi
+     ```
+
+- **macOS (Gatekeeper — "não pode ser aberto" ou "app está danificado"):**
+  1. Arraste o `LocalTeX.app` para a pasta **Aplicativos** (`/Applications`).
+  2. Abra o **Terminal** e remova o atributo de quarentena do download:
+     ```bash
+     xattr -cr /Applications/LocalTeX.app
+     ```
+  3. Abra o LocalTeX normalmente. *(Alternativa pela interface: tente abrir o app → vá em **Ajustes do Sistema → Privacidade e Segurança** → clique em **Abrir Mesmo Assim**.)*
+
+---
+
+## Conectar o Servidor MCP nas plataformas de IA
+
+Com o **LocalTeX aberto**, o servidor MCP fica ativo automaticamente via **Streamable HTTP** em:
+
+```text
+http://localhost:43120/mcp
+```
+
+> **Dica:** mantenha o aplicativo LocalTeX aberto enquanto o agente de IA utiliza as ferramentas MCP.
+
+### Google Antigravity
+- Documentação: [Google Antigravity](https://antigravity.google/)
+- Adicione o servidor MCP nas configurações de MCP (`mcp_config.json` ou painel **MCP Servers**):
+```json
+{
+  "mcpServers": {
+    "localtex": {
+      "serverUrl": "http://localhost:43120/mcp"
+    }
+  }
+}
+```
+
+### Claude Code
+- Documentação: [Claude Code — MCP](https://docs.anthropic.com/en/docs/claude-code/mcp)
+- Adicione direto pelo terminal:
+```bash
+claude mcp add --transport http localtex http://localhost:43120/mcp
+```
+
+### OpenCode
+- Documentação: [OpenCode — MCP Servers](https://opencode.ai/docs/mcp-servers/)
+- Pelo terminal:
+```bash
+opencode mcp add localtex --url http://localhost:43120/mcp
+```
+- Ou no arquivo `opencode.json` / `opencode.jsonc`:
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "localtex": {
+        "type": "remote",
+        "url": "http://localhost:43120/mcp",
+        "oauth": false
+      }
+    }
+  }
+}
+```
+
+### OpenAI Codex CLI
+- Documentação: [OpenAI Codex — MCP](https://developers.openai.com/codex/mcp/)
+- Pelo terminal:
+```bash
+codex mcp add localtex --url http://localhost:43120/mcp
+```
+- Ou em `~/.codex/config.toml` (ou `.codex/config.toml` no projeto):
+```toml
+[mcp_servers.localtex]
+url = "http://localhost:43120/mcp"
+```
+
+### Cursor
+- Documentação: [Cursor — Model Context Protocol](https://docs.cursor.com/context/model-context-protocol)
+- Adicione em `~/.cursor/mcp.json` (global) ou `.cursor/mcp.json` (no projeto):
+```json
+{
+  "mcpServers": {
+    "localtex": {
+      "url": "http://localhost:43120/mcp"
+    }
+  }
+}
+```
+
+### Meta Muse (Muse Code)
+- Adicione em `~/.config/muse/settings.json`:
+```json
+{
+  "mcp_servers": {
+    "localtex": {
+      "transport": "streamable_http",
+      "url": "http://localhost:43120/mcp",
+      "mode": "optional"
+    }
+  }
+}
+```
+- Depois, dentro do Muse Code, confirme a conexão com `/mcp`.
+
+### VS Code / GitHub Copilot
+- Documentação: [VS Code — Use MCP servers](https://code.visualstudio.com/docs/copilot/chat/mcp-servers)
+- Adicione em `.vscode/mcp.json`:
+```json
+{
+  "servers": {
+    "localtex": {
+      "type": "http",
+      "url": "http://localhost:43120/mcp"
+    }
+  }
+}
+```
+
+---
+
+## Build Local e Publicação de Releases
+
+### Build local (gera o instalador do seu sistema operacional atual)
+```bash
+# 1. Baixa o sidecar Tectonic para o seu sistema operacional
+node scripts/fetch-tectonic.mjs
+
+# 2. Instala dependências do frontend e gera o pacote Tauri
+cd apps/desktop
+npm install
+npm run tauri build
+```
+
+### Gerar Release multiplataforma automática (Windows + macOS + Linux)
+O workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) compila automaticamente `.msi` (Windows), `.dmg` (macOS Apple Silicon e Intel) e `.AppImage`/`.deb` (Linux) via GitHub Actions:
+
+1. Atualize a versão em `Cargo.toml`, `apps/desktop/package.json`, `apps/desktop/src-tauri/tauri.conf.json` e `packaging/arch/PKGBUILD`.
+2. Crie e envie a tag:
+   ```bash
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+3. Aguarde a conclusão do workflow na aba **Actions** do GitHub e publique o rascunho criado em **Releases**.
+
+---
+
 ## Escopo: v1 (MVP) vs. v2
 
 ### v1 (MVP)

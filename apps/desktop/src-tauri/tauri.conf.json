@@ -24,7 +24,21 @@
     }
   },
   "bundle": {
-    "active": false,
-    "externalBin": ["binaries/tectonic"]
+    "active": true,
+    "targets": ["msi", "dmg", "appimage", "deb"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "DeveloperTool",
+    "shortDescription": "Editor LaTeX local com preview em tempo real e servidor MCP embutido",
+    "longDescription": "LocalTeX combina um editor LaTeX local com preview em tempo real e servidor MCP (Model Context Protocol) embutido para colaboracao segura com agentes de IA.",
+    "externalBin": ["binaries/tectonic"],
+    "macOS": {
+      "minimumSystemVersion": "10.15"
+    }
   }
 }
