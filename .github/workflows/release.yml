@@ -86,6 +86,6 @@ jobs:
             - **Linux (x64):** `.AppImage` (recomendado para Arch Linux e demais distros) e `.deb` (Ubuntu/Debian)
 
             > **Nota sobre assinatura:** os binários ainda não são assinados digitalmente. Veja no README como liberar o aviso do SmartScreen (Windows) ou Gatekeeper (macOS).
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
