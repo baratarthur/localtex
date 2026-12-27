@@ -25,8 +25,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const BIBER_BASE =
-  "https://sourceforge.net/projects/biblatex-biber/files/biblatex-biber/current/binaries";
+const BIBER_VERSION = process.env.BIBER_VERSION || "2.17";
+const BIBER_BASE = `https://sourceforge.net/projects/biblatex-biber/files/biblatex-biber/${BIBER_VERSION}/binaries`;
 
 const TARGET_SPEC = {
   "x86_64-pc-windows-msvc": {

@@ -22,6 +22,8 @@ export interface Translations {
   collapseAll: string;
   pdfPreview: string;
   logsBtn: string;
+  copyLogsBtn: string;
+  copyLogsCopied: string;
   downloadPdfTitle: string;
   noLogsYet: string;
   welcomeTitle: string;
@@ -91,6 +93,8 @@ const PT_BR: Translations = {
   collapseAll: "Retrair todos",
   pdfPreview: "Preview PDF",
   logsBtn: "Logs",
+  copyLogsBtn: "Copiar logs",
+  copyLogsCopied: "Logs copiados!",
   downloadPdfTitle: "Baixar PDF",
   noLogsYet: "Nenhum log de compilação disponível ainda.",
   welcomeTitle: "Bem-vindo ao LocalTeX",
@@ -183,6 +187,8 @@ const EN: Translations = {
   collapseAll: "Collapse all",
   pdfPreview: "PDF Preview",
   logsBtn: "Logs",
+  copyLogsBtn: "Copy logs",
+  copyLogsCopied: "Logs copied!",
   downloadPdfTitle: "Download PDF",
   noLogsYet: "No compilation logs available yet.",
   welcomeTitle: "Welcome to LocalTeX",
@@ -275,6 +281,8 @@ const ES: Translations = {
   collapseAll: "Contraer todo",
   pdfPreview: "Vista previa PDF",
   logsBtn: "Logs",
+  copyLogsBtn: "Copiar logs",
+  copyLogsCopied: "¡Logs copiados!",
   downloadPdfTitle: "Descargar PDF",
   noLogsYet: "Aún no hay logs de compilación disponibles.",
   welcomeTitle: "Bienvenido a LocalTeX",

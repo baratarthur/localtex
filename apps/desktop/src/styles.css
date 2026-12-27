@@ -789,6 +789,12 @@ body,
   padding: 12px;
 }
 
+.logs-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 4px;
+}
+
 .logs-error-dot {
   width: 6px;
   height: 6px;

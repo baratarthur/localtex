@@ -18,8 +18,31 @@ export function PreviewPane({
   t,
 }: PreviewPaneProps) {
   const [logsOpen, setLogsOpen] = useState(false);
+  const [copiedLogs, setCopiedLogs] = useState(false);
 
   const errorCount = diagnostics.filter((d) => d.severity === "error").length;
+  const hasLogs = Boolean(rawLog.trim()) || diagnostics.length > 0;
+
+  async function handleCopyLogs() {
+    const textToCopy = rawLog.trim()
+      ? rawLog
+      : diagnostics
+          .map(
+            (d) =>
+              `[${d.severity.toUpperCase()}] ${
+                d.file ? `${d.file}${d.line ? `:${d.line}` : ""} — ` : d.line ? `L${d.line} — ` : ""
+              }${d.message}`
+          )
+          .join("\n");
+    if (!textToCopy) return;
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      setCopiedLogs(true);
+      window.setTimeout(() => setCopiedLogs(false), 1800);
+    } catch {
+      // ignora se clipboard não estiver disponível
+    }
+  }
 
   function handleDownloadPdf() {
     if (!pdfUrl) return;
@@ -95,6 +118,47 @@ export function PreviewPane({
       <div className="preview-area">
         {logsOpen ? (
           <div className="diagnostics-panel diagnostics-panel-full scroller">
+            <div className="logs-toolbar">
+              <button
+                type="button"
+                className="btn btn-icon btn-sm"
+                disabled={!hasLogs}
+                title={copiedLogs ? t.copyLogsCopied : t.copyLogsBtn}
+                aria-label={copiedLogs ? t.copyLogsCopied : t.copyLogsBtn}
+                onClick={() => void handleCopyLogs()}
+              >
+                {copiedLogs ? (
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                ) : (
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                )}
+              </button>
+            </div>
             {diagnostics.length > 0 &&
               diagnostics.map((d, idx) => (
                 <div
