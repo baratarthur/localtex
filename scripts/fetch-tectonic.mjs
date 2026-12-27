@@ -9,7 +9,7 @@
  *   node scripts/fetch-tectonic.mjs --target x86_64-unknown-linux-gnu --force
  */
 
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -90,15 +90,8 @@ async function main() {
 
     if (spec.archive === "zip") {
       if (process.platform === "win32") {
-        execFileSync(
-          "powershell",
-          [
-            "-NoProfile",
-            "-Command",
-            `Expand-Archive -LiteralPath '${archivePath.replace(/'/g, "''")}' -DestinationPath '${workDir.replace(/'/g, "''")}' -Force`,
-          ],
-          { stdio: "inherit" }
-        );
+        // Windows 10/11/Server já traz bsdtar nativo que extrai .zip sem o bug do Expand-Archive (PS5 vs PS7)
+        execFileSync("tar", ["-xf", archivePath, "-C", workDir], { stdio: "inherit" });
       } else {
         execFileSync("unzip", ["-o", archivePath, "-d", workDir], { stdio: "inherit" });
       }
@@ -114,7 +107,7 @@ async function main() {
     if (existsSync(finalPath)) {
       rmSync(finalPath, { force: true });
     }
-    renameSync(extractedBin, finalPath);
+    copyFileSync(extractedBin, finalPath);
 
     if (spec.outExt === "") {
       chmodSync(finalPath, 0o755);
