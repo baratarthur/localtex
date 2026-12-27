@@ -70,6 +70,7 @@ pub trait LatexCompiler: Send + Sync {
         timeout: Duration,
     ) -> Result<CompileOutput, CompileError> {
         let mut cmd = self.build_command(main_tex, out_dir);
+        apply_platform_env(&mut cmd);
         cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
         let (success, raw_log) = run_command_with_timeout(cmd, timeout)?;
@@ -140,6 +141,11 @@ impl LatexCompiler for LatexmkCompiler {
 
     fn build_command(&self, main_tex: &Path, out_dir: &Path) -> Command {
         let mut cmd = Command::new("latexmk");
+        if let Some(parent) = main_tex.parent() {
+            if !parent.as_os_str().is_empty() {
+                cmd.current_dir(parent);
+            }
+        }
         cmd.arg("-pdf")
             .arg("-interaction=nonstopmode")
             .arg("-file-line-error")
@@ -229,6 +235,42 @@ pub fn parse_latex_log(log: &str) -> Vec<Diagnostic> {
     }
 
     diagnostics
+}
+
+/// Garante que apps GUI (especialmente no macOS, onde o Finder não herda o PATH do shell)
+/// encontrem ferramentas instaladas via Homebrew (`/opt/homebrew/bin`, `/usr/local/bin`),
+/// MacTeX (`/Library/TeX/texbin`) ou ao lado do próprio binário sidecar (ex.: `biber`).
+fn apply_platform_env(cmd: &mut Command) {
+    let mut paths: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
+
+    let mut extra_dirs: Vec<PathBuf> = Vec::new();
+    if let Some(parent) = Path::new(cmd.get_program()).parent() {
+        if !parent.as_os_str().is_empty() {
+            extra_dirs.push(parent.to_path_buf());
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        extra_dirs.push(PathBuf::from("/opt/homebrew/bin"));
+        extra_dirs.push(PathBuf::from("/usr/local/bin"));
+        extra_dirs.push(PathBuf::from("/Library/TeX/texbin"));
+        if let Some(home) = std::env::var_os("HOME") {
+            extra_dirs.push(PathBuf::from(home).join(".cargo").join("bin"));
+        }
+    }
+
+    for dir in extra_dirs {
+        if !paths.iter().any(|existing| existing == &dir) {
+            paths.push(dir);
+        }
+    }
+
+    if let Ok(joined) = std::env::join_paths(paths) {
+        cmd.env("PATH", joined);
+    }
 }
 
 /// Helper pronto: executa um `Command` respeitando `timeout` e drena stdout/stderr
