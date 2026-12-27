@@ -277,6 +277,13 @@ fn apply_platform_env(cmd: &mut Command) {
     if let Ok(joined) = std::env::join_paths(paths) {
         cmd.env("PATH", joined);
     }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
 }
 
 /// Helper pronto: executa um `Command` respeitando `timeout` e drena stdout/stderr

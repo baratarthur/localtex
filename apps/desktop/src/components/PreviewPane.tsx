@@ -5,6 +5,7 @@ import type { Diagnostic } from "../types";
 interface PreviewPaneProps {
   pdfUrl: string | null;
   pdfFileName: string;
+  compiling: boolean;
   diagnostics: Diagnostic[];
   rawLog: string;
   t: Translations;
@@ -13,6 +14,7 @@ interface PreviewPaneProps {
 export function PreviewPane({
   pdfUrl,
   pdfFileName,
+  compiling,
   diagnostics,
   rawLog,
   t,
@@ -188,6 +190,15 @@ export function PreviewPane({
         ) : (
           <div className="empty-state">
             <span>{t.compileHint}</span>
+          </div>
+        )}
+
+        {compiling && !logsOpen && (
+          <div className="preview-loading-overlay" role="status" aria-live="polite">
+            <div className="preview-loading-card">
+              <span className="preview-spinner" aria-hidden="true" />
+              <span>{t.compiling}</span>
+            </div>
           </div>
         )}
       </div>

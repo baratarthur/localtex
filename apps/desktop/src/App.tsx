@@ -789,6 +789,7 @@ export default function App() {
               ? activeFilePath.split("/").pop()?.replace(/\.tex$/i, ".pdf")
               : null) ?? "documento.pdf"
           }
+          compiling={compiling}
           diagnostics={compileResult?.diagnostics ?? []}
           rawLog={compileResult?.raw_log ?? ""}
           t={t}

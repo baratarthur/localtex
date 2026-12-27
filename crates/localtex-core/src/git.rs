@@ -54,6 +54,13 @@ fn run_git(cwd: Option<&Path>, args: &[&str]) -> Result<String, String> {
     }
     cmd.args(args);
 
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
     let output = cmd.output().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             "Git não encontrado no PATH do sistema.".to_string()
