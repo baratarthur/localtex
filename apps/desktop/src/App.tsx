@@ -1,0 +1,822 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import {
+  compileProject,
+  createProjectFile,
+  createProjectFolder,
+  deleteProjectEntry,
+  executeImportItem,
+  getActiveLocks,
+  getMcpUrl,
+  getPreferences,
+  getStartupWarning,
+  gitCloneProject,
+  isTauriRuntime,
+  listProjectEntries,
+  listProjects,
+  openProjectFolder,
+  pickImageFiles,
+  pickProjectFolder,
+  planImportFiles,
+  readProjectFile,
+  readProjectImage,
+  savePreferences,
+  saveProjectFile,
+  setProjectCompiler,
+} from "./api";
+import { AboutDialog } from "./components/AboutDialog";
+import { CloneDialog } from "./components/CloneDialog";
+import { ConflictDialog } from "./components/ConflictDialog";
+import { DeleteDialog } from "./components/DeleteDialog";
+import { DropOverlay } from "./components/DropOverlay";
+import { EditorPane, type EditorMode } from "./components/EditorPane";
+import { FileSidebar } from "./components/FileSidebar";
+import { PreferencesDialog } from "./components/PreferencesDialog";
+import { PreviewPane } from "./components/PreviewPane";
+import { TopBar } from "./components/TopBar";
+import { usePaneResize } from "./hooks/usePaneResize";
+import { getTranslations } from "./i18n/translations";
+import type {
+  ActiveLockView,
+  CompileResultPayload,
+  CompilerKind,
+  ConflictStrategy,
+  ImagePayload,
+  ProjectEntryNode,
+  ProjectFilePayload,
+  ProjectSummary,
+  UserPreferences,
+} from "./types";
+import { isImagePath } from "./utils/fileTypes";
+
+export default function App() {
+  const [mcpUrl, setMcpUrl] = useState("http://localhost:43120/mcp");
+
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [entries, setEntries] = useState<ProjectEntryNode[]>([]);
+  const [selectedFolder, setSelectedFolder] = useState<string>("");
+  const [activeFilePath, setActiveFilePath] = useState<string | null>(null);
+
+  const [fileData, setFileData] = useState<ProjectFilePayload | null>(null);
+  const [imageData, setImageData] = useState<ImagePayload | null>(null);
+  const [draftContent, setDraftContent] = useState("");
+  const [dirty, setDirty] = useState(false);
+
+  const [editorMode, setEditorMode] = useState<EditorMode>("blocks");
+  const [compiler, setCompiler] = useState<CompilerKind>("tectonic");
+  const [allLocks, setAllLocks] = useState<ActiveLockView[]>([]);
+
+  const [compiling, setCompiling] = useState(false);
+  const [compileResult, setCompileResult] = useState<CompileResultPayload | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [, setStatusMsg] = useState("Abra uma pasta local para começar.");
+
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [cloneOpen, setCloneOpen] = useState(false);
+  const [cloning, setCloning] = useState(false);
+  const [cloneError, setCloneError] = useState<string | null>(null);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [preferences, setPreferences] = useState<UserPreferences>({
+    theme: "system",
+    language: "pt-BR",
+  });
+  const [externalCreateTrigger, setExternalCreateTrigger] = useState<{
+    kind: "file" | "folder";
+    seq: number;
+  } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ path: string; isDir: boolean } | null>(null);
+  const [conflictFilePath, setConflictFilePath] = useState<string | null>(null);
+
+  const t = useMemo(() => getTranslations(preferences.language), [preferences.language]);
+  const conflictResolverRef = useRef<
+    ((choice: { strategy: ConflictStrategy; applyToAll: boolean }) => void) | null
+  >(null);
+
+  const workspaceGridRef = useRef<HTMLElement | null>(null);
+  const {
+    sidebarWidth,
+    editorRatio,
+    isResizing,
+    startSidebarResize,
+    startEditorResize,
+  } = usePaneResize();
+
+  const files = useMemo(
+    () => entries.filter((e) => !e.is_dir).map((e) => e.path),
+    [entries]
+  );
+
+  const refreshEntries = useCallback(async (projectId: string, selectIfEmpty = false) => {
+    try {
+      const list = await listProjectEntries(projectId);
+      setEntries(list);
+      if (selectIfEmpty) {
+        const onlyFiles = list.filter((e) => !e.is_dir).map((e) => e.path);
+        const preferred =
+          onlyFiles.find((f) => f === "main.tex") ??
+          onlyFiles.find((f) => f.endsWith(".tex")) ??
+          onlyFiles[0] ??
+          null;
+        setActiveFilePath(preferred);
+      }
+    } catch (err) {
+      setStatusMsg(`Erro ao listar arquivos: ${String(err)}`);
+    }
+  }, []);
+
+  useEffect(() => {
+    void getMcpUrl().then(setMcpUrl);
+    void getPreferences().then(setPreferences);
+    void getStartupWarning().then((warning) => {
+      if (warning) setStatusMsg(warning);
+    });
+    void listProjects().then((list) => {
+      setProjects(list);
+      if (list.length > 0) {
+        setActiveProjectId(list[0].id);
+        setCompiler(list[0].compiler);
+      }
+    });
+  }, []);
+
+  // Aplica tema (system | light | dark | eye-fatigue) no elemento raiz
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = preferences.theme;
+    root.style.colorScheme =
+      preferences.theme === "system"
+        ? "light dark"
+        : preferences.theme === "eye-fatigue"
+          ? "light"
+          : preferences.theme;
+  }, [preferences.theme]);
+
+  async function handleUpdatePreferences(next: UserPreferences) {
+    setPreferences(next);
+    await savePreferences(next);
+  }
+
+  useEffect(() => {
+    if (!activeProjectId) return;
+    setSelectedFolder("");
+    void refreshEntries(activeProjectId, true);
+  }, [activeProjectId, refreshEntries]);
+
+  useEffect(() => {
+    if (!activeProjectId || !activeFilePath) {
+      setFileData(null);
+      setImageData(null);
+      setDraftContent("");
+      setDirty(false);
+      return;
+    }
+
+    let cancelled = false;
+    if (isImagePath(activeFilePath)) {
+      setFileData(null);
+      setDraftContent("");
+      setDirty(false);
+      void readProjectImage(activeProjectId, activeFilePath)
+        .then((img) => {
+          if (cancelled) return;
+          setImageData(img);
+          setStatusMsg(`Imagem aberta: ${img.path}`);
+        })
+        .catch((err) => {
+          if (!cancelled) setStatusMsg(`Erro ao ler imagem: ${String(err)}`);
+        });
+    } else {
+      setImageData(null);
+      void readProjectFile(activeProjectId, activeFilePath)
+        .then((payload) => {
+          if (cancelled) return;
+          setFileData(payload);
+          setDraftContent(payload.raw_content);
+          setDirty(false);
+          setStatusMsg(`Arquivo aberto: ${payload.path}`);
+        })
+        .catch((err) => {
+          if (!cancelled) setStatusMsg(`Erro ao ler arquivo: ${String(err)}`);
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProjectId, activeFilePath]);
+
+  // Poll de locks ativos (1.5s) para refletir locks feitos por agentes MCP em tempo real
+  useEffect(() => {
+    if (!activeProjectId) return;
+    const poll = async () => {
+      try {
+        const locks = await getActiveLocks(activeProjectId);
+        setAllLocks(locks);
+      } catch {
+        // ignora erros transitórios
+      }
+    };
+    void poll();
+    const timer = window.setInterval(poll, 1500);
+    return () => window.clearInterval(timer);
+  }, [activeProjectId]);
+
+  // Converte PDF base64 em Blob URL para o preview
+  useEffect(() => {
+    if (!compileResult?.pdf_base64) {
+      setPdfUrl(null);
+      return;
+    }
+    const binary = atob(compileResult.pdf_base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    setPdfUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [compileResult]);
+
+  const currentFileLocks = useMemo(
+    () => allLocks.filter((l) => l.file_path === activeFilePath),
+    [allLocks, activeFilePath]
+  );
+
+  const fileLevelLock = useMemo(
+    () => currentFileLocks.find((l) => l.block_id === null) ?? null,
+    [currentFileLocks]
+  );
+
+  const lockedBlockOwners = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const lock of currentFileLocks) {
+      if (lock.block_id) map.set(lock.block_id, lock.owner);
+    }
+    return map;
+  }, [currentFileLocks]);
+
+  async function handleOpenFolder() {
+    const folder = await pickProjectFolder();
+    if (!folder) return;
+    try {
+      const summary = await openProjectFolder(folder);
+      setProjects((prev) => [...prev.filter((p) => p.id !== summary.id), summary]);
+      setActiveProjectId(summary.id);
+      setCompiler(summary.compiler);
+      setStatusMsg(`Projeto carregado: ${summary.name}`);
+    } catch (err) {
+      setStatusMsg(`Falha ao abrir pasta: ${String(err)}`);
+    }
+  }
+
+  async function handleCloneRepo(url: string, destParent: string) {
+    setCloning(true);
+    setCloneError(null);
+    setStatusMsg("Clonando repositório do GitHub...");
+    try {
+      const summary = await gitCloneProject(url, destParent);
+      setProjects((prev) => [...prev.filter((p) => p.id !== summary.id), summary]);
+      setActiveProjectId(summary.id);
+      setCompiler(summary.compiler);
+      setCloneOpen(false);
+      setStatusMsg(`Repositório clonado e aberto: ${summary.name}`);
+    } catch (err) {
+      const msg = String(err);
+      setCloneError(msg);
+      setStatusMsg(`Falha ao clonar: ${msg}`);
+    } finally {
+      setCloning(false);
+    }
+  }
+
+  const handleRepoChanged = useCallback(async () => {
+    if (!activeProjectId) return;
+    await refreshEntries(activeProjectId, false);
+    if (activeFilePath && !isImagePath(activeFilePath)) {
+      try {
+        const payload = await readProjectFile(activeProjectId, activeFilePath);
+        setFileData(payload);
+        setDraftContent(payload.raw_content);
+        setDirty(false);
+      } catch {
+        setActiveFilePath(null);
+      }
+    }
+  }, [activeProjectId, activeFilePath, refreshEntries]);
+
+  async function handleCreateFolder(relPath: string) {
+    if (!activeProjectId) return;
+    try {
+      const created = await createProjectFolder(activeProjectId, relPath);
+      setSelectedFolder(created);
+      setStatusMsg(`Pasta criada: ${created}/`);
+      await refreshEntries(activeProjectId, false);
+    } catch (err) {
+      setStatusMsg(`Erro ao criar pasta: ${String(err)}`);
+    }
+  }
+
+  async function handleCreateFile(relPath: string) {
+    if (!activeProjectId) return;
+    try {
+      const created = await createProjectFile(activeProjectId, relPath, "");
+      setActiveFilePath(created);
+      setStatusMsg(`Arquivo criado: ${created}`);
+      await refreshEntries(activeProjectId, false);
+    } catch (err) {
+      setStatusMsg(`Erro ao criar arquivo: ${String(err)}`);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!activeProjectId || !deleteTarget) return;
+    const { path, isDir } = deleteTarget;
+    setDeleteTarget(null);
+    try {
+      await deleteProjectEntry(activeProjectId, path);
+      const prefix = `${path}/`;
+      if (activeFilePath === path || (isDir && activeFilePath?.startsWith(prefix))) {
+        setActiveFilePath(null);
+      }
+      if (selectedFolder === path || (isDir && selectedFolder.startsWith(prefix))) {
+        setSelectedFolder("");
+      }
+      await refreshEntries(activeProjectId, false);
+      setStatusMsg(`Excluído: ${path}`);
+    } catch (err) {
+      setStatusMsg(`Erro ao excluir: ${String(err)}`);
+    }
+  }
+
+  const askConflictStrategy = useCallback((filePath: string) => {
+    return new Promise<{ strategy: ConflictStrategy; applyToAll: boolean }>((resolve) => {
+      conflictResolverRef.current = resolve;
+      setConflictFilePath(filePath);
+    });
+  }, []);
+
+  const handleResolveConflict = useCallback(
+    (strategy: ConflictStrategy, applyToAll: boolean) => {
+      setConflictFilePath(null);
+      const resolver = conflictResolverRef.current;
+      conflictResolverRef.current = null;
+      if (resolver) {
+        resolver({ strategy, applyToAll });
+      }
+    },
+    []
+  );
+
+  const runImportFlow = useCallback(
+    async (sourcePaths: string[]) => {
+      if (!activeProjectId || sourcePaths.length === 0) return;
+
+      try {
+        const plan = await planImportFiles(
+          activeProjectId,
+          sourcePaths,
+          selectedFolder || undefined
+        );
+
+        let applyAllStrategy: ConflictStrategy | null = null;
+        const imported: string[] = [];
+        let skippedConflicts = 0;
+
+        for (const item of plan.items) {
+          let strategy: ConflictStrategy = "overwrite";
+          if (item.exists) {
+            if (applyAllStrategy) {
+              strategy = applyAllStrategy;
+            } else {
+              const choice = await askConflictStrategy(item.dest_rel_path);
+              strategy = choice.strategy;
+              if (choice.applyToAll) {
+                applyAllStrategy = choice.strategy;
+              }
+            }
+          }
+
+          const saved = await executeImportItem(
+            activeProjectId,
+            item.source_path,
+            item.dest_rel_path,
+            strategy
+          );
+          if (saved) {
+            imported.push(saved);
+          } else {
+            skippedConflicts += 1;
+          }
+        }
+
+        await refreshEntries(activeProjectId, false);
+        if (imported.length > 0) {
+          setActiveFilePath(imported[0]);
+        }
+
+        const parts: string[] = [];
+        if (imported.length > 0) {
+          parts.push(
+            imported.length === 1
+              ? `1 arquivo importado (${imported[0]})`
+              : `${imported.length} arquivos importados`
+          );
+        }
+        if (skippedConflicts > 0) {
+          parts.push(`${skippedConflicts} pulado(s)`);
+        }
+        if (plan.skipped_disallowed > 0) {
+          parts.push(`${plan.skipped_disallowed} ignorado(s) por extensão não permitida`);
+        }
+        setStatusMsg(parts.length > 0 ? parts.join(" • ") : "Nenhum arquivo compatível para importar.");
+      } catch (err) {
+        setStatusMsg(`Erro ao importar arquivos: ${String(err)}`);
+      } finally {
+        setConflictFilePath(null);
+        conflictResolverRef.current = null;
+      }
+    },
+    [activeProjectId, selectedFolder, askConflictStrategy, refreshEntries]
+  );
+
+  // Listener nativo de Drag & Drop do Tauri v2
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let unlisten: (() => void) | null = null;
+
+    void getCurrentWebview()
+      .onDragDropEvent((event) => {
+        if (!activeProjectId) return;
+        const payload = event.payload;
+        if (payload.type === "enter" || payload.type === "over") {
+          setIsDraggingOver(true);
+        } else if (payload.type === "leave") {
+          setIsDraggingOver(false);
+        } else if (payload.type === "drop") {
+          setIsDraggingOver(false);
+          void runImportFlow(payload.paths);
+        }
+      })
+      .then((fn) => {
+        unlisten = fn;
+      });
+
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [activeProjectId, runImportFlow]);
+
+  async function handleUploadImages() {
+    if (!activeProjectId) return;
+    const selected = await pickImageFiles();
+    if (selected.length === 0) return;
+    await runImportFlow(selected);
+  }
+
+  async function handleSave(contentToSave = draftContent) {
+    if (!activeProjectId || !activeFilePath || isImagePath(activeFilePath)) return;
+    try {
+      const updated = await saveProjectFile(activeProjectId, activeFilePath, contentToSave);
+      setFileData(updated);
+      setDraftContent(updated.raw_content);
+      setDirty(false);
+      setStatusMsg(`Salvo: ${updated.path}`);
+    } catch (err) {
+      setStatusMsg(`Erro ao salvar: ${String(err)}`);
+    }
+  }
+
+  function handleBlockChange(blockId: string, nextBlockText: string) {
+    if (!fileData) return;
+    const nextBlocks = fileData.blocks.map((b) =>
+      b.id === blockId ? { ...b, content: nextBlockText } : b
+    );
+    const merged = nextBlocks.map((b) => b.content).join("\n\n");
+    setFileData({ ...fileData, blocks: nextBlocks, raw_content: merged });
+    setDraftContent(merged);
+    setDirty(true);
+  }
+
+  function handleReorderBlocks(fromIndex: number, toIndex: number) {
+    if (!fileData) return;
+    if (
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= fileData.blocks.length ||
+      toIndex >= fileData.blocks.length ||
+      fromIndex === toIndex
+    ) {
+      return;
+    }
+
+    const nextBlocks = [...fileData.blocks];
+    const [moved] = nextBlocks.splice(fromIndex, 1);
+    nextBlocks.splice(toIndex, 0, moved);
+
+    const merged = nextBlocks.map((b) => b.content).join("\n\n");
+    setFileData({ ...fileData, blocks: nextBlocks, raw_content: merged });
+    setDraftContent(merged);
+    setDirty(true);
+  }
+
+  async function handleDiscard() {
+    if (!activeProjectId || !activeFilePath || isImagePath(activeFilePath)) return;
+    try {
+      const payload = await readProjectFile(activeProjectId, activeFilePath);
+      setFileData(payload);
+      setDraftContent(payload.raw_content);
+      setDirty(false);
+      setStatusMsg(`Alterações descartadas: ${payload.path}`);
+    } catch (err) {
+      setStatusMsg(`Erro ao recarregar arquivo: ${String(err)}`);
+    }
+  }
+
+  // Atalhos globais: Ctrl+S (salva e compila) e Ctrl+, (abre Preferências)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === ",") {
+        e.preventDefault();
+        setPrefsOpen(true);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (!activeProjectId || compiling) return;
+        void (async () => {
+          if (dirty && !fileLevelLock) {
+            await handleSave();
+          }
+          await handleCompile();
+        })();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  // Listener dos itens do menu nativo do SO (Arquivo / Preferências)
+  const menuHandlersRef = useRef({
+    openFolder: () => {},
+    openClone: () => {},
+    newFile: () => {},
+    newFolder: () => {},
+    uploadImages: () => {},
+    save: () => {},
+    discard: () => {},
+    openPreferences: () => {},
+    openAbout: () => {},
+  });
+
+  menuHandlersRef.current = {
+    openFolder: () => void handleOpenFolder(),
+    openClone: () => {
+      setCloneError(null);
+      setCloneOpen(true);
+    },
+    newFile: () => {
+      if (!activeProjectId) return;
+      setSidebarOpen(true);
+      setExternalCreateTrigger((prev) => ({ kind: "file", seq: (prev?.seq ?? 0) + 1 }));
+    },
+    newFolder: () => {
+      if (!activeProjectId) return;
+      setSidebarOpen(true);
+      setExternalCreateTrigger((prev) => ({ kind: "folder", seq: (prev?.seq ?? 0) + 1 }));
+    },
+    uploadImages: () => void handleUploadImages(),
+    save: () => {
+      if (!activeProjectId || compiling) return;
+      void (async () => {
+        if (dirty && !fileLevelLock) {
+          await handleSave();
+        }
+        await handleCompile();
+      })();
+    },
+    discard: () => void handleDiscard(),
+    openPreferences: () => setPrefsOpen(true),
+    openAbout: () => setAboutOpen(true),
+  };
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let unlisten: (() => void) | null = null;
+
+    void listen<string>("menu-action", (event) => {
+      const h = menuHandlersRef.current;
+      switch (event.payload) {
+        case "menu_open_folder":
+          h.openFolder();
+          break;
+        case "menu_clone_github":
+          h.openClone();
+          break;
+        case "menu_new_file":
+          h.newFile();
+          break;
+        case "menu_new_folder":
+          h.newFolder();
+          break;
+        case "menu_upload_images":
+          h.uploadImages();
+          break;
+        case "menu_save":
+          h.save();
+          break;
+        case "menu_discard":
+          h.discard();
+          break;
+        case "menu_preferences":
+          h.openPreferences();
+          break;
+        case "menu_about":
+          h.openAbout();
+          break;
+      }
+    }).then((fn) => {
+      unlisten = fn;
+    });
+
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  function handleRawChange(nextContent: string) {
+    setDraftContent(nextContent);
+    setDirty(true);
+  }
+
+  async function handleCompilerChange(next: CompilerKind) {
+    setCompiler(next);
+    if (activeProjectId) {
+      await setProjectCompiler(activeProjectId, next);
+      setStatusMsg(`Compilador alterado para ${next}`);
+    }
+  }
+
+  async function handleCompile() {
+    if (!activeProjectId) return;
+    if (dirty) {
+      await handleSave();
+    }
+    const targetTex =
+      (activeFilePath?.endsWith(".tex") ? activeFilePath : null) ??
+      files.find((f) => f === "main.tex") ??
+      files.find((f) => f.endsWith(".tex"));
+
+    if (!targetTex) {
+      setStatusMsg("Nenhum arquivo .tex encontrado para compilar.");
+      return;
+    }
+
+    setCompiling(true);
+    setStatusMsg(`Compilando ${targetTex} com ${compiler}...`);
+    try {
+      const res = await compileProject(activeProjectId, targetTex, compiler);
+      setCompileResult(res);
+      setStatusMsg(
+        res.success
+          ? `Compilado com sucesso (${res.diagnostics.length} diagnósticos).`
+          : `Compilação falhou (${res.diagnostics.length} diagnósticos).`
+      );
+    } catch (err) {
+      setStatusMsg(`Erro ao compilar: ${String(err)}`);
+    } finally {
+      setCompiling(false);
+    }
+  }
+
+  const activeProjectName = useMemo(
+    () => projects.find((p) => p.id === activeProjectId)?.name ?? null,
+    [projects, activeProjectId]
+  );
+
+  return (
+    <div className={`app-shell ${isResizing ? "is-resizing" : ""}`}>
+      <TopBar
+        activeProjectName={activeProjectName}
+        hasProject={Boolean(activeProjectId)}
+        compiler={compiler}
+        dirty={dirty}
+        fileLocked={Boolean(fileLevelLock)}
+        compiling={compiling}
+        mcpUrl={mcpUrl}
+        t={t}
+        onChangeCompiler={(next) => void handleCompilerChange(next)}
+        onDiscard={() => void handleDiscard()}
+        onSave={() => void handleSave()}
+        onCompile={() => void handleCompile()}
+      />
+
+      <main
+        ref={workspaceGridRef}
+        className="workspace-grid"
+        style={{
+          gridTemplateColumns: sidebarOpen
+            ? `${sidebarWidth}px 6px minmax(240px, ${editorRatio}fr) 6px minmax(240px, ${1 - editorRatio}fr)`
+            : `36px minmax(240px, ${editorRatio}fr) 6px minmax(240px, ${1 - editorRatio}fr)`,
+        }}
+      >
+        <FileSidebar
+          open={sidebarOpen}
+          projectId={activeProjectId}
+          hasProject={Boolean(activeProjectId)}
+          editorDirty={dirty}
+          entries={entries}
+          fileCount={files.length}
+          selectedFolder={selectedFolder}
+          activeFilePath={activeFilePath}
+          allLocks={allLocks}
+          t={t}
+          externalCreateTrigger={externalCreateTrigger}
+          onToggleOpen={() => setSidebarOpen((prev) => !prev)}
+          onSelectFolder={setSelectedFolder}
+          onSelectFile={setActiveFilePath}
+          onCreateFolder={handleCreateFolder}
+          onCreateFile={handleCreateFile}
+          onRequestDelete={(path, isDir) => setDeleteTarget({ path, isDir })}
+          onUploadImages={() => void handleUploadImages()}
+          onStatusMessage={setStatusMsg}
+          onRepoChanged={handleRepoChanged}
+        />
+
+        {sidebarOpen && (
+          <div
+            className="resize-handle"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Redimensionar barra de arquivos"
+            onMouseDown={startSidebarResize}
+          />
+        )}
+
+        <EditorPane
+          activeFilePath={activeFilePath}
+          dirty={dirty}
+          editorMode={editorMode}
+          mcpUrl={mcpUrl}
+          fileData={fileData}
+          imageData={imageData}
+          draftContent={draftContent}
+          fileLevelLock={fileLevelLock}
+          lockedBlockOwners={lockedBlockOwners}
+          t={t}
+          onToggleMode={() => setEditorMode(editorMode === "blocks" ? "raw" : "blocks")}
+          onBlockChange={handleBlockChange}
+          onReorderBlocks={handleReorderBlocks}
+          onRawChange={handleRawChange}
+        />
+
+        <div
+          className="resize-handle"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Redimensionar editor e preview PDF"
+          onMouseDown={(e) => startEditorResize(e, workspaceGridRef.current, sidebarOpen)}
+        />
+
+        <PreviewPane
+          pdfUrl={pdfUrl}
+          pdfFileName={
+            (activeFilePath?.endsWith(".tex")
+              ? activeFilePath.split("/").pop()?.replace(/\.tex$/i, ".pdf")
+              : null) ?? "documento.pdf"
+          }
+          diagnostics={compileResult?.diagnostics ?? []}
+          rawLog={compileResult?.raw_log ?? ""}
+          t={t}
+        />
+      </main>
+
+      <DropOverlay visible={isDraggingOver} targetFolder={selectedFolder} />
+      <ConflictDialog filePath={conflictFilePath} onResolve={handleResolveConflict} />
+      <DeleteDialog
+        target={deleteTarget}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
+      <CloneDialog
+        open={cloneOpen}
+        cloning={cloning}
+        error={cloneError}
+        onClose={() => setCloneOpen(false)}
+        onClone={handleCloneRepo}
+      />
+      <PreferencesDialog
+        open={prefsOpen}
+        preferences={preferences}
+        t={t}
+        onChange={(next) => void handleUpdatePreferences(next)}
+        onClose={() => setPrefsOpen(false)}
+      />
+      <AboutDialog open={aboutOpen} t={t} onClose={() => setAboutOpen(false)} />
+    </div>
+  );
+}

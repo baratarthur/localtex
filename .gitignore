@@ -1,0 +1,12 @@
+# Agent skills
+.agents/skills/
+
+# Rust
+/target/
+
+# Frontend / Tauri
+node_modules/
+dist/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/binaries/
+
