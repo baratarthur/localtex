@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("localtex-site-theme");
+          var meta = document.querySelector('meta[name="color-scheme"]');
+          if (saved === "dark" || saved === "light") {
+            meta.content = saved;
+            document.documentElement.dataset.theme = saved;
+          } else if (saved === "eye-fatigue") {
+            meta.content = "light";
+            document.documentElement.dataset.theme = "eye-fatigue";
+          } else {
+            meta.content = "light dark";
+          }
+        } catch (_) {}
+      })();
+    </script>
+    <title>LocalTeX — Local-first LaTeX Editor with AI &amp; Zero Setup</title>
+    <meta
+      name="description"
+      content="Write, compile, and collaborate with AI agents on LaTeX documents locally. Built-in Tectonic & Biber, block-based editing, native Git, and embedded MCP server."
+    />
+    <meta property="og:title" content="LocalTeX — Local-first LaTeX Editor" />
+    <meta
+      property="og:description"
+      content="Fast offline LaTeX editing with built-in Tectonic & Biber, drag-and-drop blocks, Git integration, and safe AI editing via MCP."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://baratarthur.github.io/localtex/" />
+    <link rel="icon" type="image/png" href="./icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main" data-i18n="skipToContent">Skip to content</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top" aria-label="LocalTeX Home">
+          <img class="brand-icon" src="./icon.png" alt="" width="28" height="28" />
+          <span class="brand-name">LocalTeX</span>
+          <span class="version-pill" id="header-version" hidden></span>
+        </a>
+
+        <nav class="main-nav" aria-label="Primary">
+          <a href="#features" data-i18n="navFeatures">Features</a>
+          <a href="#downloads" data-i18n="navDownloads">Download</a>
+          <a href="#mcp" data-i18n="navMcp">AI &amp; MCP</a>
+          <a
+            href="https://github.com/baratarthur/localtex"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+        </nav>
+
+        <div class="header-controls">
+          <div class="segmented-control" role="group" aria-label="Language">
+            <button type="button" class="seg-btn" data-lang="pt-BR" aria-pressed="false">PT</button>
+            <button type="button" class="seg-btn" data-lang="en" aria-pressed="true">EN</button>
+            <button type="button" class="seg-btn" data-lang="es" aria-pressed="false">ES</button>
+          </div>
+
+          <div class="segmented-control theme-control" role="group" aria-label="Theme">
+            <button
+              type="button"
+              class="seg-btn icon-only"
+              data-theme-choice="system"
+              aria-pressed="true"
+              data-i18n-title="themeSystem"
+              title="System theme"
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="3" width="20" height="14" rx="2" />
+                <path d="M8 21h8M12 17v4" />
+              </svg>
+              <span class="sr-only" data-i18n="themeSystem">System</span>
+            </button>
+            <button
+              type="button"
+              class="seg-btn icon-only"
+              data-theme-choice="light"
+              aria-pressed="false"
+              data-i18n-title="themeLight"
+              title="Light theme"
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
+              <span class="sr-only" data-i18n="themeLight">Light</span>
+            </button>
+            <button
+              type="button"
+              class="seg-btn icon-only"
+              data-theme-choice="dark"
+              aria-pressed="false"
+              data-i18n-title="themeDark"
+              title="Dark theme"
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+              <span class="sr-only" data-i18n="themeDark">Dark</span>
+            </button>
+            <button
+              type="button"
+              class="seg-btn icon-only"
+              data-theme-choice="eye-fatigue"
+              aria-pressed="false"
+              data-i18n-title="themeEyeFatigue"
+              title="Eye Fatigue (Warm Sepia)"
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <span class="sr-only" data-i18n="themeEyeFatigue">Eye Fatigue</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- 1. HERO -->
+      <section id="top" class="hero">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <div class="eyebrow">
+              <span class="dot" aria-hidden="true"></span>
+              <span data-i18n="heroEyebrow">Open-source desktop LaTeX editor · Rust + Tauri</span>
+            </div>
+
+            <h1 class="hero-title" data-i18n="heroTitle">
+              Local-first <span class="tex-mark">L<sup>a</sup>T<sub>e</sub>X</span> built for focus and AI collaboration.
+            </h1>
+
+            <p class="hero-subtitle" data-i18n="heroSubtitle">
+              Compile papers offline with Tectonic &amp; Biber bundled inside—no 4 GB TeX distribution required. Reorder sections as blocks, track changes with Git, and let AI agents safely edit paragraphs over MCP.
+            </p>
+
+            <div class="hero-actions">
+              <a
+                id="hero-primary-download"
+                class="btn btn-primary"
+                href="https://github.com/baratarthur/localtex/releases/latest"
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span id="hero-download-label" data-i18n="heroDownloadFallback">Download Latest Release</span>
+              </a>
+
+              <a class="btn btn-secondary" href="#downloads" data-i18n="heroAllPlatforms">
+                All platforms
+              </a>
+            </div>
+
+            <p class="hero-meta" id="hero-release-meta" data-i18n="heroMetaLoading">
+              Fetching latest release from GitHub…
+            </p>
+          </div>
+
+          <!-- Stylized Interactive LocalTeX Window Mockup -->
+          <div class="hero-visual" aria-label="LocalTeX Editor Preview">
+            <div class="app-window">
+              <div class="window-chrome">
+                <div class="window-dots" aria-hidden="true">
+                  <span></span><span></span><span></span>
+                </div>
+                <div class="window-title">LocalTeX — thesis_2026 / main.tex</div>
+                <div class="window-badges">
+                  <span class="mcp-badge">
+                    <span class="mcp-dot" aria-hidden="true"></span>
+                    MCP :43120
+                  </span>
+                </div>
+              </div>
+
+              <div class="window-body">
+                <!-- Sidebar -->
+                <aside class="mock-sidebar" aria-hidden="true">
+                  <div class="mock-tabs">
+                    <span class="mock-tab active" data-i18n="mockFilesTab">Files</span>
+                    <span class="mock-tab">Git <small>2</small></span>
+                  </div>
+                  <ul class="mock-tree">
+                    <li class="active">main.tex</li>
+                    <li>references.bib</li>
+                    <li class="folder">sections/</li>
+                    <li class="nested">intro.tex</li>
+                    <li class="nested">method.tex</li>
+                    <li class="folder">figures/</li>
+                  </ul>
+                </aside>
+
+                <!-- Block Editor -->
+                <div class="mock-editor" aria-hidden="true">
+                  <div class="mock-doc-marker">\begin{document}</div>
+
+                  <div class="mock-block">
+                    <div class="mock-block-head">
+                      <span class="drag-dots">⋮⋮</span>
+                      <span>Block 1 · Section</span>
+                    </div>
+                    <pre class="mock-code"><span class="tok-cmd">\section</span><span class="tok-brk">{</span><span class="tok-arg">Introduction</span><span class="tok-brk">}</span>
+<span class="tok-com">% Compiled locally with bundled Tectonic</span>
+Modern scientific writing thrives when tools stay fast, offline, and distraction-free.</pre>
+                  </div>
+
+                  <div class="mock-block locked">
+                    <div class="mock-block-head">
+                      <span class="drag-dots">⋮⋮</span>
+                      <span>Block 2 · Equation</span>
+                      <span class="lock-pill" data-i18n="mockLockPill">Locked by AI</span>
+                    </div>
+                    <pre class="mock-code"><span class="tok-env">\begin{equation}</span>
+  <span class="tok-math">\mathcal{L}(\theta) = \sum_{i=1}^{N} \| y_i - f_\theta(x_i) \|_2^2</span>
+<span class="tok-env">\end{equation}</span></pre>
+                  </div>
+
+                  <div class="mock-doc-marker">\end{document}</div>
+                </div>
+
+                <!-- PDF Preview -->
+                <div class="mock-pdf" aria-hidden="true">
+                  <div class="mock-pdf-bar">
+                    <span class="status-ok">● PDF OK · 0.8s</span>
+                    <span class="pdf-icons">≡ ↓</span>
+                  </div>
+                  <div class="mock-paper">
+                    <div class="paper-title">1. Introduction</div>
+                    <p class="paper-text">
+                      Modern scientific writing thrives when tools stay fast, offline, and distraction-free.
+                    </p>
+                    <div class="paper-eq">
+                      <em>L</em>(θ) = Σ<sub>i=1</sub><sup>N</sup> ‖ y<sub>i</sub> − f<sub>θ</sub>(x<sub>i</sub>) ‖<sub>2</sub><sup>2</sup>
+                      <span class="eq-num">(1)</span>
+                    </div>
+                    <div class="paper-lines">
+                      <span></span><span></span><span class="short"></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. FEATURES -->
+      <section id="features" class="section">
+        <div class="container">
+          <div class="section-header">
+            <h2 data-i18n="featuresTitle">Everything you need to write papers without friction</h2>
+            <p data-i18n="featuresSubtitle">
+              Designed for researchers, students, and engineers who want full control over their files.
+            </p>
+          </div>
+
+          <div class="features-grid">
+            <article class="card feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                </svg>
+              </div>
+              <h3 data-i18n="feat1Title">Zero-setup compilation</h3>
+              <p data-i18n="feat1Desc">
+                Ships with Tectonic and compatible Biber (2.17) bundled out of the box. Supports biblatex, ABNT, and packages automatically—plus optional latexmk support.
+              </p>
+            </article>
+
+            <article class="card feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="7" rx="1.5" />
+                  <rect x="3" y="14" width="18" height="7" rx="1.5" />
+                </svg>
+              </div>
+              <h3 data-i18n="feat2Title">Block &amp; Code editing</h3>
+              <p data-i18n="feat2Desc">
+                Switch effortlessly between full-document CodeMirror highlighting and collapsible LaTeX blocks with drag-and-drop reordering.
+              </p>
+            </article>
+
+            <article class="card feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+              </div>
+              <h3 data-i18n="feat3Title">Safe AI editing via MCP</h3>
+              <p data-i18n="feat3Desc">
+                Built-in local MCP server lets AI assistants read, edit blocks, and compile while paragraph-level locks prevent conflicting edits.
+              </p>
+            </article>
+
+            <article class="card feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="18" cy="18" r="3" />
+                  <circle cx="6" cy="6" r="3" />
+                  <path d="M13 6h3a2 2 0 0 1 2 2v7" />
+                  <line x1="6" y1="9" x2="6" y2="21" />
+                </svg>
+              </div>
+              <h3 data-i18n="feat4Title">Built-in Git &amp; GitHub</h3>
+              <p data-i18n="feat4Desc">
+                Clone repositories, switch branches, inspect commit history, stage, revert, commit, pull, and push right from the sidebar.
+              </p>
+            </article>
+
+            <article class="card feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </div>
+              <h3 data-i18n="feat5Title">Eye Fatigue &amp; Themes</h3>
+              <p data-i18n="feat5Desc">
+                Choose System, Light, Dark, or the warm sepia Eye Fatigue theme designed for long writing sessions, with PT-BR, English, and Spanish UI.
+              </p>
+            </article>
+
+            <article class="card feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="16" y1="13" x2="8" y2="13" />
+                  <line x1="16" y1="17" x2="8" y2="17" />
+                </svg>
+              </div>
+              <h3 data-i18n="feat6Title">Instant PDF &amp; Logs</h3>
+              <p data-i18n="feat6Desc">
+                Side-by-side resizable PDF preview, one-click PDF export, full compiler logs view with copy button, and drag-and-drop image/folder import.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. DOWNLOADS -->
+      <section id="downloads" class="section section-alt">
+        <div class="container">
+          <div class="section-header">
+            <h2 data-i18n="downloadsTitle">Download LocalTeX</h2>
+            <p id="downloads-subtitle" data-i18n="downloadsSubtitle">
+              Pre-built installers with Tectonic and Biber bundled. Always linked to the latest GitHub Release.
+            </p>
+          </div>
+
+          <div class="downloads-grid">
+            <!-- Windows -->
+            <article class="card download-card" data-os="windows">
+              <div class="os-head">
+                <div class="os-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+                    <path d="M3 5.55 10.35 4.5v7.1H3V5.55Zm0 12.9 7.35 1.05v-7.05H3v6Zm8.25 1.18L21 21v-8.55h-9.75v7.18Zm0-15.26v7.23H21V3l-9.75 1.37Z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3>Windows</h3>
+                  <span class="os-arch" data-i18n="winArch">x64 · Installer (.msi)</span>
+                </div>
+              </div>
+              <p class="os-desc" data-i18n="winDesc">
+                Native Windows 10/11 installer with bundled Tectonic &amp; Biber sidecars.
+              </p>
+              <div class="download-actions">
+                <a
+                  id="dl-windows"
+                  class="btn btn-primary btn-full"
+                  href="https://github.com/baratarthur/localtex/releases/latest"
+                >
+                  <span data-i18n="downloadWindows">Download .msi</span>
+                </a>
+                <span class="asset-meta" id="meta-windows"></span>
+              </div>
+            </article>
+
+            <!-- macOS -->
+            <article class="card download-card" data-os="macos">
+              <div class="os-head">
+                <div class="os-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94 1-3.08-.96.04-2.13.64-2.82 1.45-.61.7-.1.82-1.15 1.85-.01.01 1.07.08 1.97-.22Z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3>macOS</h3>
+                  <span class="os-arch" data-i18n="macArch">Apple Silicon (M1–M4) · .dmg</span>
+                </div>
+              </div>
+              <p class="os-desc" data-i18n="macDesc">
+                Universal experience for Apple Silicon Macs with native menu bar and bundled compilers.
+              </p>
+              <div class="download-actions">
+                <a
+                  id="dl-macos"
+                  class="btn btn-primary btn-full"
+                  href="https://github.com/baratarthur/localtex/releases/latest"
+                >
+                  <span data-i18n="downloadMac">Download .dmg</span>
+                </a>
+                <span class="asset-meta" id="meta-macos"></span>
+              </div>
+            </article>
+
+            <!-- Linux -->
+            <article class="card download-card" data-os="linux">
+              <div class="os-head">
+                <div class="os-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="16" rx="2" />
+                    <polyline points="7 10 10 13 7 16" />
+                    <line x1="13" y1="16" x2="17" y2="16" />
+                  </svg>
+                </div>
+                <div>
+                  <h3>Linux</h3>
+                  <span class="os-arch" data-i18n="linuxArch">x64 · .AppImage &amp; .deb</span>
+                </div>
+              </div>
+              <p class="os-desc" data-i18n="linuxDesc">
+                AppImage works across Arch, Fedora, and others; .deb package ready for Ubuntu &amp; Debian.
+              </p>
+              <div class="download-actions download-actions-dual">
+                <a
+                  id="dl-linux-appimage"
+                  class="btn btn-primary"
+                  href="https://github.com/baratarthur/localtex/releases/latest"
+                >
+                  <span data-i18n="downloadLinuxAppImage">.AppImage</span>
+                </a>
+                <a
+                  id="dl-linux-deb"
+                  class="btn btn-secondary"
+                  href="https://github.com/baratarthur/localtex/releases/latest"
+                >
+                  <span data-i18n="downloadLinuxDeb">.deb</span>
+                </a>
+              </div>
+              <span class="asset-meta" id="meta-linux"></span>
+            </article>
+          </div>
+
+          <details class="unsigned-note">
+            <summary data-i18n="unsignedSummary">
+              First-run security notice (Windows SmartScreen &amp; macOS Gatekeeper)
+            </summary>
+            <div class="unsigned-body">
+              <p data-i18n="unsignedIntro">
+                LocalTeX is an independent open-source project and its installers are not yet code-signed with paid developer certificates.
+              </p>
+              <ul>
+                <li data-i18n="unsignedWin">
+                  <strong>Windows:</strong> On the SmartScreen prompt, click <em>More info</em> → <em>Run anyway</em>.
+                </li>
+                <li data-i18n="unsignedMac">
+                  <strong>macOS:</strong> After dragging to Applications, if Gatekeeper blocks it, run <code>xattr -cr /Applications/LocalTeX.app</code> in Terminal or allow it in <em>System Settings → Privacy &amp; Security</em>.
+                </li>
+                <li data-i18n="unsignedLinux">
+                  <strong>Linux (.AppImage):</strong> Mark executable with <code>chmod +x LocalTeX*.AppImage</code> and run it.
+                </li>
+              </ul>
+            </div>
+          </details>
+
+          <p class="all-releases-link">
+            <a
+              id="release-notes-link"
+              href="https://github.com/baratarthur/localtex/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="viewReleaseNotes"
+            >
+              View release notes and all checksums on GitHub →
+            </a>
+          </p>
+        </div>
+      </section>
+
+      <!-- 4. AI & MCP INTEGRATION -->
+      <section id="mcp" class="section">
+        <div class="container mcp-grid">
+          <div class="mcp-copy">
+            <span class="section-kicker" data-i18n="mcpKicker">Model Context Protocol</span>
+            <h2 data-i18n="mcpTitle">Collaborate with AI agents without losing control</h2>
+            <p data-i18n="mcpDesc">
+              Whenever LocalTeX is running, it exposes a local-only Streamable HTTP MCP server on <code>localhost:43120</code>. Connect Antigravity, Claude, or any MCP-compatible assistant to inspect your project, lock specific paragraphs, edit LaTeX safely, and trigger compilations.
+            </p>
+            <ul class="mcp-list">
+              <li data-i18n="mcpPoint1"><strong>100% local:</strong> bound strictly to <code>127.0.0.1</code>—your manuscripts stay on your machine.</li>
+              <li data-i18n="mcpPoint2"><strong>Paragraph locks:</strong> blocks being edited by an agent are highlighted and locked with a 3-minute auto-expiry.</li>
+              <li data-i18n="mcpPoint3"><strong>Full toolchain:</strong> read files &amp; figures, edit blocks, and compile with diagnostics returned directly to the agent.</li>
+            </ul>
+          </div>
+
+          <div class="mcp-code-card card">
+            <div class="code-card-head">
+              <span class="code-card-title">mcp_config.json</span>
+              <button type="button" class="copy-btn" id="copy-mcp-btn" data-i18n="copyBtn">
+                Copy
+              </button>
+            </div>
+            <pre id="mcp-snippet"><code>{
+  "mcpServers": {
+    "localtex": {
+      "serverUrl": "http://localhost:43120/mcp"
+    }
+  }
+}</code></pre>
+            <div class="code-card-foot">
+              <span data-i18n="mcpEndpointLabel">Local endpoint:</span>
+              <code>http://localhost:43120/mcp</code>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 5. FOOTER -->
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="./icon.png" alt="" width="22" height="22" />
+          <span>LocalTeX</span>
+          <span class="footer-sep" aria-hidden="true">·</span>
+          <span data-i18n="footerLicense">MIT License</span>
+        </div>
+
+        <div class="footer-links">
+          <a
+            href="https://github.com/baratarthur/localtex"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+          <a
+            href="https://github.com/baratarthur/localtex/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="footerReleases"
+          >
+            Releases
+          </a>
+          <a
+            href="https://github.com/baratarthur/localtex/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="footerIssues"
+          >
+            Issues
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./i18n.js" defer></script>
+    <script src="./app.js" defer></script>
+  </body>
+</html>
