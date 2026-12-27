@@ -240,31 +240,37 @@ pub fn parse_latex_log(log: &str) -> Vec<Diagnostic> {
 /// Garante que apps GUI (especialmente no macOS, onde o Finder não herda o PATH do shell)
 /// encontrem ferramentas instaladas via Homebrew (`/opt/homebrew/bin`, `/usr/local/bin`),
 /// MacTeX (`/Library/TeX/texbin`) ou ao lado do próprio binário sidecar (ex.: `biber`).
+///
+/// O diretório do próprio binário sidecar tem prioridade máxima (inserido no início do PATH)
+/// para que o `biber` embutido na versão compatível com o Tectonic sempre vença qualquer
+/// outra versão instalada globalmente no sistema.
 fn apply_platform_env(cmd: &mut Command) {
     let mut paths: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();
 
-    let mut extra_dirs: Vec<PathBuf> = Vec::new();
     if let Some(parent) = Path::new(cmd.get_program()).parent() {
         if !parent.as_os_str().is_empty() {
-            extra_dirs.push(parent.to_path_buf());
+            let parent_buf = parent.to_path_buf();
+            paths.retain(|existing| existing != &parent_buf);
+            paths.insert(0, parent_buf);
         }
     }
 
     #[cfg(target_os = "macos")]
     {
-        extra_dirs.push(PathBuf::from("/opt/homebrew/bin"));
-        extra_dirs.push(PathBuf::from("/usr/local/bin"));
-        extra_dirs.push(PathBuf::from("/Library/TeX/texbin"));
+        let mut extra_dirs = vec![
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+            PathBuf::from("/Library/TeX/texbin"),
+        ];
         if let Some(home) = std::env::var_os("HOME") {
             extra_dirs.push(PathBuf::from(home).join(".cargo").join("bin"));
         }
-    }
-
-    for dir in extra_dirs {
-        if !paths.iter().any(|existing| existing == &dir) {
-            paths.push(dir);
+        for dir in extra_dirs {
+            if !paths.iter().any(|existing| existing == &dir) {
+                paths.push(dir);
+            }
         }
     }
 
