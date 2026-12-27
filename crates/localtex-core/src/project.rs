@@ -203,10 +203,10 @@ impl Project {
     }
 
     /// Lista pastas e arquivos do projeto (caminhos relativos com `/`), útil para árvores na UI.
+    /// Em cada nível, pastas aparecem antes dos arquivos em ordem alfabética.
     pub fn list_entries(&self) -> Result<Vec<ProjectEntryNode>, ProjectError> {
         let mut nodes = Vec::new();
         collect_entries(&self.root, &self.root, &mut nodes)?;
-        nodes.sort_by(|a, b| a.path.cmp(&b.path));
         Ok(nodes)
     }
 
@@ -271,6 +271,85 @@ impl Project {
         }
         Ok(())
     }
+
+    /// Move um arquivo ou pasta para dentro de `dest_dir_rel` (ou `""` para a raiz do projeto),
+    /// impedindo sobrescritas, ciclos e movimentação de itens com lock ativo.
+    pub fn move_entry(
+        &mut self,
+        from_rel: &str,
+        dest_dir_rel: &str,
+    ) -> Result<String, ProjectError> {
+        let from_norm = normalize_rel_input(from_rel)?;
+        let src_full = self.resolve_safe_path(&from_norm)?;
+        if src_full == self.root {
+            return Err(ProjectError::PathOutsideProject(from_rel.to_string()));
+        }
+        if !src_full.exists() {
+            return Err(ProjectError::Io(format!("Caminho não encontrado: {from_norm}")));
+        }
+
+        let dest_dir_trimmed = dest_dir_rel.trim().replace('\\', "/");
+        let dest_dir_clean = dest_dir_trimmed.trim_matches('/');
+        let (dest_dir_norm, dest_dir_full) = if dest_dir_clean.is_empty() {
+            (String::new(), self.root.clone())
+        } else {
+            let norm = normalize_rel_input(dest_dir_clean)?;
+            let full = self.resolve_safe_path(&norm)?;
+            (norm, full)
+        };
+
+        if !dest_dir_full.is_dir() {
+            return Err(ProjectError::Io(format!(
+                "Pasta de destino não encontrada: {}",
+                if dest_dir_norm.is_empty() { "/" } else { &dest_dir_norm }
+            )));
+        }
+
+        let file_name = src_full
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .ok_or_else(|| ProjectError::Io("Nome de arquivo inválido".into()))?;
+
+        let dest_rel = if dest_dir_norm.is_empty() {
+            file_name
+        } else {
+            format!("{dest_dir_norm}/{file_name}")
+        };
+
+        if dest_rel == from_norm {
+            return Ok(dest_rel);
+        }
+
+        if src_full.is_dir() {
+            let self_prefix = format!("{from_norm}/");
+            if dest_dir_norm == from_norm || dest_dir_norm.starts_with(&self_prefix) {
+                return Err(ProjectError::Io(
+                    "Não é possível mover uma pasta para dentro de si mesma.".into(),
+                ));
+            }
+        }
+
+        let dir_prefix = format!("{from_norm}/");
+        for (target, owner) in self.locks.active_locks(Instant::now()) {
+            let locked_path = match target {
+                LockTarget::TexBlock { file_path, .. } => file_path,
+                LockTarget::File { file_path } => file_path,
+            };
+            if locked_path == from_norm || locked_path.starts_with(&dir_prefix) {
+                return Err(ProjectError::Lock(LockError::AlreadyLocked { owner }));
+            }
+        }
+
+        let dest_full = self.resolve_safe_path(&dest_rel)?;
+        if dest_full.exists() {
+            return Err(ProjectError::Io(format!(
+                "Já existe um item em '{dest_rel}'."
+            )));
+        }
+
+        fs::rename(&src_full, &dest_full).map_err(|e| ProjectError::Io(e.to_string()))?;
+        Ok(dest_rel)
+    }
 }
 
 fn normalize_rel_input(rel_path: &str) -> Result<String, ProjectError> {
@@ -295,33 +374,37 @@ fn collect_entries(
     out: &mut Vec<ProjectEntryNode>,
 ) -> Result<(), ProjectError> {
     let entries = fs::read_dir(dir).map_err(|e| ProjectError::Io(e.to_string()))?;
+    let mut level: Vec<(bool, String, PathBuf)> = Vec::new();
+
     for entry in entries {
         let entry = entry.map_err(|e| ProjectError::Io(e.to_string()))?;
         let path = entry.path();
-        let name = entry.file_name();
-        let name_str = name.to_string_lossy();
+        let name_str = entry.file_name().to_string_lossy().into_owned();
 
         if path.is_dir() {
             if matches!(
-                name_str.as_ref(),
+                name_str.as_str(),
                 ".git" | "target" | "node_modules" | ".localtex-build"
             ) {
                 continue;
             }
-            if let Ok(rel) = path.strip_prefix(root) {
-                out.push(ProjectEntryNode {
-                    path: rel.to_string_lossy().replace('\\', "/"),
-                    is_dir: true,
-                });
-            }
-            collect_entries(root, &path, out)?;
+            level.push((true, name_str.to_lowercase(), path));
         } else if path.is_file() {
-            if let Ok(rel) = path.strip_prefix(root) {
-                out.push(ProjectEntryNode {
-                    path: rel.to_string_lossy().replace('\\', "/"),
-                    is_dir: false,
-                });
-            }
+            level.push((false, name_str.to_lowercase(), path));
+        }
+    }
+
+    level.sort_by(|a, b| (!a.0).cmp(&(!b.0)).then_with(|| a.1.cmp(&b.1)));
+
+    for (is_dir, _, path) in level {
+        if let Ok(rel) = path.strip_prefix(root) {
+            out.push(ProjectEntryNode {
+                path: rel.to_string_lossy().replace('\\', "/"),
+                is_dir,
+            });
+        }
+        if is_dir {
+            collect_entries(root, &path, out)?;
         }
     }
     Ok(())
@@ -517,6 +600,82 @@ mod tests {
         // Confirma que foi realmente salvo no disco
         let reread = project.read_tex_blocks("main.tex").unwrap();
         assert_eq!(reread[1].content, "Parágrafo 2 revisado pelo agente.");
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn move_entry_moves_files_and_folders_and_enforces_guards() {
+        let (dir, mut project) = create_temp_project(&[
+            ("main.tex", "hello"),
+            ("sections/intro.tex", "intro"),
+            ("archive/old.txt", "old"),
+        ]);
+
+        // Mover arquivo para dentro de pasta
+        let moved = project.move_entry("main.tex", "sections").unwrap();
+        assert_eq!(moved, "sections/main.tex");
+        assert!(dir.join("sections/main.tex").is_file());
+        assert!(!dir.join("main.tex").exists());
+
+        // Mover de volta para a raiz
+        let back = project.move_entry("sections/main.tex", "").unwrap();
+        assert_eq!(back, "main.tex");
+        assert!(dir.join("main.tex").is_file());
+
+        // Mover pasta para dentro de outra pasta
+        let moved_dir = project.move_entry("sections", "archive").unwrap();
+        assert_eq!(moved_dir, "archive/sections");
+        assert!(dir.join("archive/sections/intro.tex").is_file());
+
+        // Impede mover pasta para dentro de si mesma
+        let cycle_err = project.move_entry("archive", "archive/sections").unwrap_err();
+        assert!(matches!(cycle_err, ProjectError::Io(_)));
+
+        // Impede mover arquivo com lock ativo
+        let t0 = Instant::now();
+        project
+            .locks
+            .acquire(LockTarget::File { file_path: "main.tex".into() }, "agent-a", t0)
+            .unwrap();
+        let lock_err = project.move_entry("main.tex", "archive").unwrap_err();
+        assert_eq!(
+            lock_err,
+            ProjectError::Lock(LockError::AlreadyLocked {
+                owner: "agent-a".into()
+            })
+        );
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn list_entries_shows_folders_before_files_at_each_level() {
+        let (dir, project) = create_temp_project(&[
+            ("a_file.tex", "a"),
+            ("z_folder/sub/deep.tex", "d"),
+            ("z_folder/b_file.tex", "b"),
+            ("b_folder/c.tex", "c"),
+        ]);
+
+        let entries = project.list_entries().unwrap();
+        let paths: Vec<(&str, bool)> = entries
+            .iter()
+            .map(|e| (e.path.as_str(), e.is_dir))
+            .collect();
+
+        assert_eq!(
+            paths,
+            vec![
+                ("b_folder", true),
+                ("b_folder/c.tex", false),
+                ("z_folder", true),
+                ("z_folder/sub", true),
+                ("z_folder/sub/deep.tex", false),
+                ("z_folder/b_file.tex", false),
+                ("a_file.tex", false),
+            ]
+        );
 
         let _ = fs::remove_dir_all(dir);
     }

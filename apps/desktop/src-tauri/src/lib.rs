@@ -399,6 +399,21 @@ async fn delete_project_entry(
 }
 
 #[tauri::command]
+async fn move_project_entry(
+    project_id: String,
+    from_rel: String,
+    to_dir_rel: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let mut ws = state.workspace.write().await;
+    let entry = ws.get_mut(&project_id).map_err(|e| format!("{e:?}"))?;
+    entry
+        .project
+        .move_entry(&from_rel, &to_dir_rel)
+        .map_err(|e| format!("{e:?}"))
+}
+
+#[tauri::command]
 async fn import_project_files(
     project_id: String,
     target_dir: Option<String>,
@@ -1150,6 +1165,7 @@ pub fn run() {
             create_project_folder,
             create_project_file,
             delete_project_entry,
+            move_project_entry,
             import_project_files,
             plan_import_files,
             execute_import_item,

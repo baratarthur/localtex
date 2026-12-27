@@ -255,11 +255,56 @@ body,
   display: flex;
   align-items: center;
   gap: 2px;
+  border-radius: 6px;
 }
 
 .file-row .file-item {
   flex: 1;
   min-width: 0;
+}
+
+.file-list.is-dragging-tree {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.file-list.is-dragging-tree .file-item {
+  cursor: grabbing;
+}
+
+.file-row.is-dragging-item {
+  opacity: 0.42;
+}
+
+.file-row.is-multi-selected {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.file-row.drop-target-dir {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  outline: 1.5px dashed var(--accent);
+}
+
+.file-list.drop-target-root {
+  outline: 1.5px dashed var(--accent);
+  outline-offset: -4px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.tree-drag-ghost {
+  position: fixed;
+  z-index: 120;
+  pointer-events: none;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--accent);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
 }
 
 .delete-entry-btn {

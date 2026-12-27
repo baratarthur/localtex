@@ -91,6 +91,18 @@ export async function deleteProjectEntry(
   return invoke<void>("delete_project_entry", { projectId, relPath });
 }
 
+export async function moveProjectEntry(
+  projectId: string,
+  fromRel: string,
+  toDirRel: string
+): Promise<string> {
+  return invoke<string>("move_project_entry", {
+    projectId,
+    fromRel,
+    toDirRel,
+  });
+}
+
 export async function pickImageFiles(): Promise<string[]> {
   if (!isTauriRuntime()) return [];
   const selected = await open({

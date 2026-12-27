@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Translations } from "../i18n/translations";
 import type { ActiveLockView, ProjectEntryNode } from "../types";
 import { isImagePath } from "../utils/fileTypes";
@@ -6,6 +6,11 @@ import { GitPanel } from "./GitPanel";
 
 type CreateKind = "file" | "folder" | null;
 type SidebarTab = "files" | "git";
+
+interface MoveItem {
+  path: string;
+  isDir: boolean;
+}
 
 interface FileSidebarProps {
   open: boolean;
@@ -24,6 +29,7 @@ interface FileSidebarProps {
   onSelectFile: (path: string) => void;
   onCreateFolder: (relPath: string) => Promise<void>;
   onCreateFile: (relPath: string) => Promise<void>;
+  onMoveEntries: (items: MoveItem[], toDirRel: string) => Promise<void>;
   onRequestDelete: (path: string, isDir: boolean) => void;
   onUploadImages: () => void;
   onStatusMessage: (msg: string) => void;
@@ -47,6 +53,7 @@ export function FileSidebar({
   onSelectFile,
   onCreateFolder,
   onCreateFile,
+  onMoveEntries,
   onRequestDelete,
   onUploadImages,
   onStatusMessage,
@@ -56,6 +63,209 @@ export function FileSidebar({
   const [createKind, setCreateKind] = useState<CreateKind>(null);
   const [createPathInput, setCreatePathInput] = useState("");
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(new Set());
+  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
+  const [pointerTracking, setPointerTracking] = useState(false);
+  const [draggingState, setDraggingState] = useState<{
+    items: MoveItem[];
+    x: number;
+    y: number;
+  } | null>(null);
+  const [dropTargetDir, setDropTargetDir] = useState<string | null>(null);
+
+  const lastClickedPathRef = useRef<string | null>(null);
+  const pendingDragRef = useRef<{
+    items: MoveItem[];
+    startX: number;
+    startY: number;
+  } | null>(null);
+  const draggingItemsRef = useRef<MoveItem[] | null>(null);
+  const dropTargetRef = useRef<string | null>(null);
+  const suppressClickRef = useRef(false);
+  const onMoveEntriesRef = useRef(onMoveEntries);
+  onMoveEntriesRef.current = onMoveEntries;
+
+  const visibleEntries = entries.filter((entry) => !isHiddenByCollapsedAncestor(entry.path));
+
+  useEffect(() => {
+    setSelectedPaths(new Set());
+    lastClickedPathRef.current = null;
+  }, [projectId]);
+
+  function isEntryLocked(entryPath: string, isDir: boolean): boolean {
+    if (!isDir) {
+      return allLocks.some((l) => l.file_path === entryPath);
+    }
+    const prefix = `${entryPath}/`;
+    return allLocks.some((l) => l.file_path === entryPath || l.file_path.startsWith(prefix));
+  }
+
+  function normalizeMoveItems(rawItems: MoveItem[]): MoveItem[] {
+    const dirPaths = rawItems.filter((i) => i.isDir).map((i) => `${i.path}/`);
+    return rawItems.filter(
+      (item) => !dirPaths.some((prefix) => item.path.startsWith(prefix))
+    );
+  }
+
+  function canDropItems(items: MoveItem[], toDir: string): boolean {
+    if (items.length === 0) return false;
+    for (const item of items) {
+      if (item.isDir && (toDir === item.path || toDir.startsWith(`${item.path}/`))) {
+        return false;
+      }
+    }
+    return items.some((item) => {
+      const slashIdx = item.path.lastIndexOf("/");
+      const currentParent = slashIdx === -1 ? "" : item.path.slice(0, slashIdx);
+      return toDir !== currentParent;
+    });
+  }
+
+  useEffect(() => {
+    if (!pointerTracking) return;
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!draggingItemsRef.current && pendingDragRef.current) {
+        const dx = e.clientX - pendingDragRef.current.startX;
+        const dy = e.clientY - pendingDragRef.current.startY;
+        if (Math.hypot(dx, dy) < 5) return;
+
+        draggingItemsRef.current = pendingDragRef.current.items;
+        suppressClickRef.current = true;
+        setDraggingState({
+          items: draggingItemsRef.current,
+          x: e.clientX,
+          y: e.clientY,
+        });
+      }
+
+      if (!draggingItemsRef.current) return;
+
+      setDraggingState((prev) =>
+        prev ? { ...prev, x: e.clientX, y: e.clientY } : null
+      );
+
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const dropEl = el?.closest<HTMLElement>("[data-drop-dir]");
+      if (dropEl) {
+        const candidate = dropEl.dataset.dropDir ?? "";
+        if (canDropItems(draggingItemsRef.current, candidate)) {
+          dropTargetRef.current = candidate;
+          setDropTargetDir(candidate);
+        } else {
+          dropTargetRef.current = null;
+          setDropTargetDir(null);
+        }
+      } else {
+        dropTargetRef.current = null;
+        setDropTargetDir(null);
+      }
+    };
+
+    const finishPointer = () => {
+      const dragged = draggingItemsRef.current;
+      const targetDir = dropTargetRef.current;
+      if (dragged && targetDir !== null && canDropItems(dragged, targetDir)) {
+        void onMoveEntriesRef.current(dragged, targetDir).then(() => {
+          setSelectedPaths(new Set());
+        });
+      }
+
+      pendingDragRef.current = null;
+      draggingItemsRef.current = null;
+      dropTargetRef.current = null;
+      setDraggingState(null);
+      setDropTargetDir(null);
+      setPointerTracking(false);
+
+      if (suppressClickRef.current) {
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", finishPointer);
+    window.addEventListener("pointercancel", finishPointer);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", finishPointer);
+      window.removeEventListener("pointercancel", finishPointer);
+    };
+  }, [pointerTracking]);
+
+  function startEntryPointerDown(
+    e: React.PointerEvent,
+    entryPath: string,
+    isDir: boolean
+  ) {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if ((e.target as HTMLElement | null)?.closest(".delete-entry-btn")) return;
+
+    const useSelection = selectedPaths.has(entryPath) && selectedPaths.size > 1;
+    const rawItems: MoveItem[] = useSelection
+      ? visibleEntries
+          .filter((item) => selectedPaths.has(item.path))
+          .map((item) => ({ path: item.path, isDir: item.is_dir }))
+      : [{ path: entryPath, isDir }];
+
+    const items = normalizeMoveItems(rawItems);
+    if (items.some((item) => isEntryLocked(item.path, item.isDir))) {
+      return;
+    }
+
+    pendingDragRef.current = {
+      items,
+      startX: e.clientX,
+      startY: e.clientY,
+    };
+    setPointerTracking(true);
+  }
+
+  function handleMultiSelectClick(
+    e: React.MouseEvent,
+    entryPath: string
+  ): boolean {
+    if (e.shiftKey) {
+      const anchor = lastClickedPathRef.current ?? activeFilePath ?? (selectedFolder || null);
+      const anchorIdx = anchor
+        ? visibleEntries.findIndex((item) => item.path === anchor)
+        : -1;
+      const currentIdx = visibleEntries.findIndex((item) => item.path === entryPath);
+
+      if (anchorIdx !== -1 && currentIdx !== -1) {
+        const start = Math.min(anchorIdx, currentIdx);
+        const end = Math.max(anchorIdx, currentIdx);
+        const range = visibleEntries.slice(start, end + 1).map((item) => item.path);
+        setSelectedPaths(new Set(range));
+      } else {
+        setSelectedPaths(new Set([entryPath]));
+        lastClickedPathRef.current = entryPath;
+      }
+      return true;
+    }
+
+    if (e.ctrlKey || e.metaKey) {
+      setSelectedPaths((prev) => {
+        const next = new Set(prev);
+        if (next.size === 0 && activeFilePath && activeFilePath !== entryPath) {
+          next.add(activeFilePath);
+        }
+        if (next.has(entryPath)) {
+          next.delete(entryPath);
+        } else {
+          next.add(entryPath);
+        }
+        return next;
+      });
+      lastClickedPathRef.current = entryPath;
+      return true;
+    }
+
+    setSelectedPaths(new Set());
+    lastClickedPathRef.current = entryPath;
+    return false;
+  }
 
   useEffect(() => {
     if (!externalCreateTrigger) return;
@@ -244,9 +454,14 @@ export function FileSidebar({
       )}
 
       <div
-        className="file-list scroller"
+        data-drop-dir=""
+        className={`file-list scroller ${draggingState ? "is-dragging-tree" : ""} ${
+          dropTargetDir === "" ? "drop-target-root" : ""
+        }`}
         onClick={(e) => {
+          if (suppressClickRef.current) return;
           if (e.target === e.currentTarget) {
+            setSelectedPaths(new Set());
             onSelectFolder("");
           }
         }}
@@ -256,63 +471,83 @@ export function FileSidebar({
             <span>Nenhum projeto aberto.</span>
           </div>
         ) : (
-          entries
-            .filter((entry) => !isHiddenByCollapsedAncestor(entry.path))
-            .map((entry) => {
-              const depth = entry.path.split("/").length - 1;
-              const displayName = entry.path.split("/").pop() ?? entry.path;
+          visibleEntries.map((entry) => {
+            const depth = entry.path.split("/").length - 1;
+            const displayName = entry.path.split("/").pop() ?? entry.path;
+            const isMultiSelected = selectedPaths.has(entry.path);
+            const isBeingDragged = Boolean(
+              draggingState?.items.some((item) => item.path === entry.path)
+            );
 
-              if (entry.is_dir) {
-                const isSelectedDir = selectedFolder === entry.path;
-                const isCollapsed = collapsedFolders.has(entry.path);
-                return (
-                  <div key={`dir:${entry.path}`} className="file-row">
-                    <button
-                      type="button"
-                      className={`file-item folder ${isSelectedDir ? "active" : ""}`}
-                      style={{ paddingLeft: `${9 + depth * 14}px` }}
-                      aria-expanded={!isCollapsed}
-                      title="Clique para expandir/retrair e selecionar esta pasta como destino"
-                      onClick={() => {
-                        toggleFolderCollapse(entry.path);
-                        onSelectFolder(isCollapsed ? entry.path : isSelectedDir ? "" : entry.path);
-                      }}
-                    >
-                      <span>
-                        {isCollapsed ? "▸" : "▾"} 📁 {displayName}/
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className="delete-entry-btn"
-                      title={`Excluir pasta ${entry.path}`}
-                      aria-label={`Excluir pasta ${entry.path}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onRequestDelete(entry.path, true);
-                      }}
-                    >
-                      ×
-                    </button>
-                  </div>
-                );
-              }
-
-              const fileLockCount = allLocks.filter((l) => l.file_path === entry.path).length;
-              const icon = isImagePath(entry.path) ? "🖼️" : "📄";
+            if (entry.is_dir) {
+              const isSelectedDir = selectedFolder === entry.path;
+              const isCollapsed = collapsedFolders.has(entry.path);
+              const isDropTarget = dropTargetDir === entry.path;
               return (
-                <div key={`file:${entry.path}`} className="file-row">
+                <div
+                  key={`dir:${entry.path}`}
+                  data-drop-dir={entry.path}
+                  className={`file-row ${isMultiSelected ? "is-multi-selected" : ""} ${
+                    isDropTarget ? "drop-target-dir" : ""
+                  } ${isBeingDragged ? "is-dragging-item" : ""}`}
+                  onPointerDown={(e) => startEntryPointerDown(e, entry.path, true)}
+                >
                   <button
                     type="button"
-                    className={`file-item ${activeFilePath === entry.path ? "active" : ""}`}
+                    className={`file-item folder ${isSelectedDir ? "active" : ""}`}
                     style={{ paddingLeft: `${9 + depth * 14}px` }}
-                    onClick={() => {
-                      if (!entry.path.includes("/")) {
-                        onSelectFolder("");
-                      }
-                      onSelectFile(entry.path);
+                    aria-expanded={!isCollapsed}
+                    title="Clique para expandir/retrair, Shift/Ctrl+clique para selecionar vários ou arraste para mover"
+                    onClick={(e) => {
+                      if (suppressClickRef.current) return;
+                      if (handleMultiSelectClick(e, entry.path)) return;
+                      toggleFolderCollapse(entry.path);
+                      onSelectFolder(isCollapsed ? entry.path : isSelectedDir ? "" : entry.path);
                     }}
                   >
+                    <span>
+                      {isCollapsed ? "▸" : "▾"} 📁 {displayName}/
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="delete-entry-btn"
+                    title={`Excluir pasta ${entry.path}`}
+                    aria-label={`Excluir pasta ${entry.path}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRequestDelete(entry.path, true);
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            }
+
+            const fileLockCount = allLocks.filter((l) => l.file_path === entry.path).length;
+            const icon = isImagePath(entry.path) ? "🖼️" : "📄";
+            return (
+              <div
+                key={`file:${entry.path}`}
+                className={`file-row ${isMultiSelected ? "is-multi-selected" : ""} ${
+                  isBeingDragged ? "is-dragging-item" : ""
+                }`}
+                onPointerDown={(e) => startEntryPointerDown(e, entry.path, false)}
+              >
+                <button
+                  type="button"
+                  className={`file-item ${activeFilePath === entry.path ? "active" : ""}`}
+                  style={{ paddingLeft: `${9 + depth * 14}px` }}
+                  onClick={(e) => {
+                    if (suppressClickRef.current) return;
+                    if (handleMultiSelectClick(e, entry.path)) return;
+                    if (!entry.path.includes("/")) {
+                      onSelectFolder("");
+                    }
+                    onSelectFile(entry.path);
+                  }}
+                >
                     <span>
                       {icon} {displayName}
                     </span>
@@ -344,6 +579,18 @@ export function FileSidebar({
             })
         )}
           </div>
+          {draggingState && (
+            <div
+              className="tree-drag-ghost"
+              style={{ left: draggingState.x + 12, top: draggingState.y + 12 }}
+            >
+              {draggingState.items.length > 1
+                ? `📦 ${draggingState.items.length} itens`
+                : `${draggingState.items[0].isDir ? "📁" : "📄"} ${draggingState.items[0].path
+                    .split("/")
+                    .pop()}`}
+            </div>
+          )}
         </>
       )}
     </aside>

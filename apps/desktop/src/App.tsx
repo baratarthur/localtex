@@ -15,6 +15,7 @@ import {
   isTauriRuntime,
   listProjectEntries,
   listProjects,
+  moveProjectEntry,
   openProjectFolder,
   pickImageFiles,
   pickProjectFolder,
@@ -350,6 +351,70 @@ export default function App() {
       setStatusMsg(`Excluído: ${path}`);
     } catch (err) {
       setStatusMsg(`Erro ao excluir: ${String(err)}`);
+    }
+  }
+
+  async function handleMoveEntries(
+    items: Array<{ path: string; isDir: boolean }>,
+    toDirRel: string
+  ) {
+    if (!activeProjectId || items.length === 0) return;
+
+    const affectsActive = items.some(({ path, isDir }) => {
+      const prefix = `${path}/`;
+      return activeFilePath === path || (isDir && Boolean(activeFilePath?.startsWith(prefix)));
+    });
+    if (dirty && affectsActive) {
+      setStatusMsg("Salve ou descarte as alterações antes de mover o arquivo aberto.");
+      return;
+    }
+
+    let nextActiveFile = activeFilePath;
+    let nextSelectedFolder = selectedFolder;
+    let movedCount = 0;
+    let lastMovedPath = "";
+    const errors: string[] = [];
+
+    for (const { path: fromRel, isDir } of items) {
+      try {
+        const nextRel = await moveProjectEntry(activeProjectId, fromRel, toDirRel);
+        if (nextRel === fromRel) continue;
+        movedCount += 1;
+        lastMovedPath = nextRel;
+
+        const prefix = `${fromRel}/`;
+        if (nextActiveFile === fromRel) {
+          nextActiveFile = nextRel;
+        } else if (isDir && nextActiveFile?.startsWith(prefix)) {
+          nextActiveFile = `${nextRel}${nextActiveFile.slice(fromRel.length)}`;
+        }
+        if (nextSelectedFolder === fromRel) {
+          nextSelectedFolder = nextRel;
+        } else if (isDir && nextSelectedFolder.startsWith(prefix)) {
+          nextSelectedFolder = `${nextRel}${nextSelectedFolder.slice(fromRel.length)}`;
+        }
+      } catch (err) {
+        errors.push(`${fromRel}: ${String(err)}`);
+      }
+    }
+
+    if (nextActiveFile !== activeFilePath) {
+      setActiveFilePath(nextActiveFile);
+    }
+    if (nextSelectedFolder !== selectedFolder) {
+      setSelectedFolder(nextSelectedFolder);
+    }
+
+    await refreshEntries(activeProjectId, false);
+    if (errors.length > 0 && movedCount === 0) {
+      setStatusMsg(`Erro ao mover: ${errors[0]}`);
+    } else if (errors.length > 0) {
+      setStatusMsg(`${movedCount} movido(s); erro em ${errors.length} (${errors[0]})`);
+    } else if (movedCount === 1) {
+      setStatusMsg(`Movido para: ${lastMovedPath}`);
+    } else if (movedCount > 1) {
+      const destLabel = toDirRel ? `${toDirRel}/` : "raiz do projeto";
+      setStatusMsg(`${movedCount} itens movidos para ${destLabel}`);
     }
   }
 
@@ -741,6 +806,7 @@ export default function App() {
           onSelectFile={setActiveFilePath}
           onCreateFolder={handleCreateFolder}
           onCreateFile={handleCreateFile}
+          onMoveEntries={handleMoveEntries}
           onRequestDelete={(path, isDir) => setDeleteTarget({ path, isDir })}
           onUploadImages={() => void handleUploadImages()}
           onStatusMessage={setStatusMsg}
