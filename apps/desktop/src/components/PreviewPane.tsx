@@ -6,6 +6,8 @@ interface PreviewPaneProps {
   pdfUrl: string | null;
   pdfFileName: string;
   compiling: boolean;
+  targetPage: number | null;
+  jumpSeq: number;
   diagnostics: Diagnostic[];
   rawLog: string;
   t: Translations;
@@ -15,6 +17,8 @@ export function PreviewPane({
   pdfUrl,
   pdfFileName,
   compiling,
+  targetPage,
+  jumpSeq,
   diagnostics,
   rawLog,
   t,
@@ -24,6 +28,11 @@ export function PreviewPane({
 
   const errorCount = diagnostics.filter((d) => d.severity === "error").length;
   const hasLogs = Boolean(rawLog.trim()) || diagnostics.length > 0;
+  const iframeSrc = pdfUrl
+    ? targetPage && targetPage > 0
+      ? `${pdfUrl}#page=${targetPage}`
+      : pdfUrl
+    : null;
 
   async function handleCopyLogs() {
     const textToCopy = rawLog.trim()
@@ -59,7 +68,12 @@ export function PreviewPane({
   return (
     <section className="pane">
       <div className="pane-header">
-        <span>{t.pdfPreview}</span>
+        <span className="preview-header-title">
+          {t.pdfPreview}
+          {targetPage && pdfUrl ? (
+            <span className="pdf-page-badge">{t.pdfPageBadge(targetPage)}</span>
+          ) : null}
+        </span>
         <div className="topbar-group">
           <button
             type="button"
@@ -185,8 +199,13 @@ export function PreviewPane({
               </div>
             ) : null}
           </div>
-        ) : pdfUrl ? (
-          <iframe className="pdf-frame" title="Preview PDF" src={pdfUrl} />
+        ) : iframeSrc ? (
+          <iframe
+            key={`${pdfUrl ?? "empty"}-${jumpSeq}`}
+            className="pdf-frame"
+            title="Preview PDF"
+            src={iframeSrc}
+          />
         ) : (
           <div className="empty-state">
             <span>{t.compileHint}</span>

@@ -20,7 +20,9 @@ export interface Translations {
   blocksMode: string;
   expandAll: string;
   collapseAll: string;
+  locateInPdf: string;
   pdfPreview: string;
+  pdfPageBadge: (page: number) => string;
   logsBtn: string;
   copyLogsBtn: string;
   copyLogsCopied: string;
@@ -91,7 +93,9 @@ const PT_BR: Translations = {
   blocksMode: "Modo Blocos",
   expandAll: "Expandir todos",
   collapseAll: "Retrair todos",
+  locateInPdf: "Localizar no PDF",
   pdfPreview: "Preview PDF",
+  pdfPageBadge: (page) => `Pág. ${page}`,
   logsBtn: "Logs",
   copyLogsBtn: "Copiar logs",
   copyLogsCopied: "Logs copiados!",
@@ -185,7 +189,9 @@ const EN: Translations = {
   blocksMode: "Blocks Mode",
   expandAll: "Expand all",
   collapseAll: "Collapse all",
+  locateInPdf: "Locate in PDF",
   pdfPreview: "PDF Preview",
+  pdfPageBadge: (page) => `Page ${page}`,
   logsBtn: "Logs",
   copyLogsBtn: "Copy logs",
   copyLogsCopied: "Logs copied!",
@@ -279,7 +285,9 @@ const ES: Translations = {
   blocksMode: "Modo Bloques",
   expandAll: "Expandir todo",
   collapseAll: "Contraer todo",
+  locateInPdf: "Ubicar en PDF",
   pdfPreview: "Vista previa PDF",
+  pdfPageBadge: (page) => `Pág. ${page}`,
   logsBtn: "Logs",
   copyLogsBtn: "Copiar logs",
   copyLogsCopied: "¡Logs copiados!",

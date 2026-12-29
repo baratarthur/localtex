@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,6 +11,7 @@ use localtex_core::compiler::{CompilerKind, Diagnostic, DEFAULT_COMPILE_TIMEOUT}
 use localtex_core::git::{self, GitStatusSummary};
 use localtex_core::locks::LockTarget;
 use localtex_core::project::{ProjectEntryNode, ProjectSummary, Workspace};
+use localtex_core::synctex::{self, SyncTexPosition};
 use localtex_mcp::SharedWorkspace;
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -44,6 +46,20 @@ impl Default for UserPreferences {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ProjectViewState {
+    #[serde(default)]
+    pub last_file_path: Option<String>,
+    #[serde(default)]
+    pub editor_mode: Option<String>,
+    #[serde(default)]
+    pub selected_folder: Option<String>,
+    #[serde(default)]
+    pub collapsed_folders: Vec<String>,
+    #[serde(default)]
+    pub scroll_top: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct PersistedSession {
     #[serde(default)]
     last_project_path: Option<String>,
@@ -51,6 +67,8 @@ struct PersistedSession {
     compiler: Option<CompilerKind>,
     #[serde(default)]
     preferences: UserPreferences,
+    #[serde(default)]
+    project_states: HashMap<String, ProjectViewState>,
 }
 
 pub struct AppState {
@@ -663,6 +681,65 @@ async fn compile_project(
 }
 
 #[tauri::command]
+async fn get_project_view_state(
+    project_id: String,
+    state: State<'_, AppState>,
+) -> Result<ProjectViewState, String> {
+    let root_key = {
+        let ws = state.workspace.read().await;
+        let entry = ws.get(&project_id).map_err(|e| format!("{e:?}"))?;
+        entry.project.root().to_string_lossy().into_owned()
+    };
+    let session_path = state.session_file.read().await.clone();
+    let payload = read_persisted_session(&session_path);
+    Ok(payload.project_states.get(&root_key).cloned().unwrap_or_default())
+}
+
+#[tauri::command]
+async fn save_project_view_state(
+    project_id: String,
+    view_state: ProjectViewState,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let root_key = {
+        let ws = state.workspace.read().await;
+        let entry = ws.get(&project_id).map_err(|e| format!("{e:?}"))?;
+        entry.project.root().to_string_lossy().into_owned()
+    };
+    let session_path = state.session_file.read().await.clone();
+    let mut payload = read_persisted_session(&session_path);
+    payload.project_states.insert(root_key, view_state);
+    write_persisted_session(&session_path, &payload);
+    Ok(())
+}
+
+#[tauri::command]
+async fn locate_in_pdf(
+    project_id: String,
+    file_path: String,
+    line: usize,
+    main_tex: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Option<SyncTexPosition>, String> {
+    let (project_root, build_dir) = {
+        let ws = state.workspace.read().await;
+        let entry = ws.get(&project_id).map_err(|e| format!("{e:?}"))?;
+        let root = entry.project.root().to_path_buf();
+        let build_dir = root.join(".localtex-build");
+        (root, build_dir)
+    };
+
+    tokio::task::spawn_blocking(move || {
+        let Some(synctex_file) = synctex::find_synctex_file(&build_dir, main_tex.as_deref()) else {
+            return Ok(None);
+        };
+        synctex::resolve_pdf_position(&synctex_file, &project_root, &file_path, line)
+    })
+    .await
+    .map_err(|e| format!("Falha ao consultar SyncTeX: {e}"))?
+}
+
+#[tauri::command]
 async fn git_clone_project(
     url: String,
     dest_parent: String,
@@ -1175,6 +1252,9 @@ pub fn run() {
             get_active_locks,
             set_project_compiler,
             compile_project,
+            get_project_view_state,
+            save_project_view_state,
+            locate_in_pdf,
             git_clone_project,
             git_init,
             git_status,

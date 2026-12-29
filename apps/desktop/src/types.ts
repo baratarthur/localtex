@@ -107,3 +107,17 @@ export interface CompileResultPayload {
   diagnostics: Diagnostic[];
   raw_log: string;
 }
+
+export interface ProjectViewState {
+  last_file_path: string | null;
+  editor_mode: "blocks" | "raw" | null;
+  selected_folder: string | null;
+  collapsed_folders: string[];
+  scroll_top: number | null;
+}
+
+export interface SyncTexPosition {
+  page: number;
+  x_pt: number;
+  y_pt: number;
+}

@@ -12,6 +12,7 @@ interface CodeMirrorEditorProps {
   autoHeight?: boolean;
   showLineNumbers?: boolean;
   onChange: (nextValue: string) => void;
+  onCursorLineChange?: (line: number) => void;
 }
 
 export function CodeMirrorEditor({
@@ -21,14 +22,17 @@ export function CodeMirrorEditor({
   autoHeight = false,
   showLineNumbers = false,
   onChange,
+  onCursorLineChange,
 }: CodeMirrorEditorProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
+  const onCursorLineRef = useRef(onCursorLineChange);
   const readOnlyCompRef = useRef(new Compartment());
   const langCompRef = useRef(new Compartment());
 
   onChangeRef.current = onChange;
+  onCursorLineRef.current = onCursorLineChange;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -47,6 +51,10 @@ export function CodeMirrorEditor({
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           onChangeRef.current(update.state.doc.toString());
+        }
+        if (update.selectionSet || update.docChanged) {
+          const line = update.state.doc.lineAt(update.state.selection.main.head).number;
+          onCursorLineRef.current?.(line);
         }
       }),
     ];

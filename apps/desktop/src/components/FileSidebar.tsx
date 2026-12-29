@@ -20,11 +20,13 @@ interface FileSidebarProps {
   entries: ProjectEntryNode[];
   fileCount: number;
   selectedFolder: string;
+  collapsedFolders: Set<string>;
   activeFilePath: string | null;
   allLocks: ActiveLockView[];
   t: Translations;
   externalCreateTrigger: { kind: "file" | "folder"; seq: number } | null;
   onToggleOpen: () => void;
+  onToggleFolderCollapse: (folderPath: string) => void;
   onSelectFolder: (folder: string) => void;
   onSelectFile: (path: string) => void;
   onCreateFolder: (relPath: string) => Promise<void>;
@@ -44,11 +46,13 @@ export function FileSidebar({
   entries,
   fileCount,
   selectedFolder,
+  collapsedFolders,
   activeFilePath,
   allLocks,
   t,
   externalCreateTrigger,
   onToggleOpen,
+  onToggleFolderCollapse,
   onSelectFolder,
   onSelectFile,
   onCreateFolder,
@@ -62,7 +66,6 @@ export function FileSidebar({
   const [activeTab, setActiveTab] = useState<SidebarTab>("files");
   const [createKind, setCreateKind] = useState<CreateKind>(null);
   const [createPathInput, setCreatePathInput] = useState("");
-  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(new Set());
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [pointerTracking, setPointerTracking] = useState(false);
   const [draggingState, setDraggingState] = useState<{
@@ -277,15 +280,7 @@ export function FileSidebar({
   }, [externalCreateTrigger?.seq]);
 
   function toggleFolderCollapse(folderPath: string) {
-    setCollapsedFolders((prev) => {
-      const next = new Set(prev);
-      if (next.has(folderPath)) {
-        next.delete(folderPath);
-      } else {
-        next.add(folderPath);
-      }
-      return next;
-    });
+    onToggleFolderCollapse(folderPath);
   }
 
   function isHiddenByCollapsedAncestor(entryPath: string): boolean {

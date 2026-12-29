@@ -10,11 +10,13 @@ import {
   getActiveLocks,
   getMcpUrl,
   getPreferences,
+  getProjectViewState,
   getStartupWarning,
   gitCloneProject,
   isTauriRuntime,
   listProjectEntries,
   listProjects,
+  locateInPdf,
   moveProjectEntry,
   openProjectFolder,
   pickImageFiles,
@@ -24,6 +26,7 @@ import {
   readProjectImage,
   savePreferences,
   saveProjectFile,
+  saveProjectViewState,
   setProjectCompiler,
 } from "./api";
 import { AboutDialog } from "./components/AboutDialog";
@@ -91,6 +94,15 @@ export default function App() {
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ path: string; isDir: boolean } | null>(null);
   const [conflictFilePath, setConflictFilePath] = useState<string | null>(null);
+  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(new Set());
+  const [initialScrollTop, setInitialScrollTop] = useState<number | null>(null);
+  const [pdfTargetPage, setPdfTargetPage] = useState<number | null>(null);
+  const [pdfJumpSeq, setPdfJumpSeq] = useState(0);
+
+  const viewStateReadyRef = useRef(false);
+  const scrollTopRef = useRef<number | null>(null);
+  const saveViewTimerRef = useRef<number | null>(null);
+  const lastCompiledMainTexRef = useRef<string | null>(null);
 
   const t = useMemo(() => getTranslations(preferences.language), [preferences.language]);
   const conflictResolverRef = useRef<
@@ -161,11 +173,87 @@ export default function App() {
     await savePreferences(next);
   }
 
+  const persistCurrentViewState = useCallback(
+    (projectId: string) => {
+      if (!viewStateReadyRef.current) return;
+      if (saveViewTimerRef.current !== null) {
+        window.clearTimeout(saveViewTimerRef.current);
+      }
+      saveViewTimerRef.current = window.setTimeout(() => {
+        void saveProjectViewState(projectId, {
+          last_file_path: activeFilePath,
+          editor_mode: editorMode,
+          selected_folder: selectedFolder || null,
+          collapsed_folders: Array.from(collapsedFolders),
+          scroll_top: scrollTopRef.current,
+        });
+      }, 250);
+    },
+    [activeFilePath, editorMode, selectedFolder, collapsedFolders]
+  );
+
   useEffect(() => {
     if (!activeProjectId) return;
+    persistCurrentViewState(activeProjectId);
+  }, [activeProjectId, persistCurrentViewState]);
+
+  useEffect(() => {
+    if (!activeProjectId) return;
+    let cancelled = false;
+    viewStateReadyRef.current = false;
     setSelectedFolder("");
-    void refreshEntries(activeProjectId, true);
-  }, [activeProjectId, refreshEntries]);
+    setCollapsedFolders(new Set());
+    setInitialScrollTop(null);
+    scrollTopRef.current = null;
+    setPdfTargetPage(null);
+
+    void Promise.all([
+      listProjectEntries(activeProjectId),
+      getProjectViewState(activeProjectId),
+    ])
+      .then(([list, saved]) => {
+        if (cancelled) return;
+        setEntries(list);
+        const onlyFiles = list.filter((e) => !e.is_dir).map((e) => e.path);
+
+        if (saved.editor_mode === "blocks" || saved.editor_mode === "raw") {
+          setEditorMode(saved.editor_mode);
+        } else {
+          setEditorMode("blocks");
+        }
+
+        if (saved.selected_folder) {
+          const dirExists = list.some((e) => e.is_dir && e.path === saved.selected_folder);
+          setSelectedFolder(dirExists ? saved.selected_folder : "");
+        }
+
+        setCollapsedFolders(new Set(saved.collapsed_folders ?? []));
+
+        const preferred =
+          (saved.last_file_path && onlyFiles.includes(saved.last_file_path)
+            ? saved.last_file_path
+            : null) ??
+          onlyFiles.find((f) => f === "main.tex") ??
+          onlyFiles.find((f) => f.endsWith(".tex")) ??
+          onlyFiles[0] ??
+          null;
+
+        setInitialScrollTop(saved.scroll_top ?? null);
+        scrollTopRef.current = saved.scroll_top ?? null;
+        setActiveFilePath(preferred);
+        viewStateReadyRef.current = true;
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setStatusMsg(`Erro ao listar arquivos: ${String(err)}`);
+          viewStateReadyRef.current = true;
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProjectId]);
 
   useEffect(() => {
     if (!activeProjectId || !activeFilePath) {
@@ -745,6 +833,8 @@ export default function App() {
     setStatusMsg(`Compilando ${targetTex} com ${compiler}...`);
     try {
       const res = await compileProject(activeProjectId, targetTex, compiler);
+      lastCompiledMainTexRef.current = targetTex;
+      setPdfTargetPage(null);
       setCompileResult(res);
       setStatusMsg(
         res.success
@@ -755,6 +845,46 @@ export default function App() {
       setStatusMsg(`Erro ao compilar: ${String(err)}`);
     } finally {
       setCompiling(false);
+    }
+  }
+
+  async function handleLocateInPdf(line: number) {
+    if (!activeProjectId || !activeFilePath || !pdfUrl) return;
+    try {
+      const pos = await locateInPdf(
+        activeProjectId,
+        activeFilePath,
+        line,
+        lastCompiledMainTexRef.current ?? undefined
+      );
+      if (pos && pos.page > 0) {
+        setPdfTargetPage(pos.page);
+        setPdfJumpSeq((prev) => prev + 1);
+        setStatusMsg(`Localizado no PDF: página ${pos.page}`);
+      } else {
+        setStatusMsg("Posição não encontrada no SyncTeX. Compile o projeto novamente.");
+      }
+    } catch (err) {
+      setStatusMsg(`Erro ao localizar no PDF: ${String(err)}`);
+    }
+  }
+
+  function handleToggleFolderCollapse(folderPath: string) {
+    setCollapsedFolders((prev) => {
+      const next = new Set(prev);
+      if (next.has(folderPath)) {
+        next.delete(folderPath);
+      } else {
+        next.add(folderPath);
+      }
+      return next;
+    });
+  }
+
+  function handleEditorScrollPositionChange(scrollTop: number) {
+    scrollTopRef.current = scrollTop;
+    if (activeProjectId) {
+      persistCurrentViewState(activeProjectId);
     }
   }
 
@@ -797,11 +927,13 @@ export default function App() {
           entries={entries}
           fileCount={files.length}
           selectedFolder={selectedFolder}
+          collapsedFolders={collapsedFolders}
           activeFilePath={activeFilePath}
           allLocks={allLocks}
           t={t}
           externalCreateTrigger={externalCreateTrigger}
           onToggleOpen={() => setSidebarOpen((prev) => !prev)}
+          onToggleFolderCollapse={handleToggleFolderCollapse}
           onSelectFolder={setSelectedFolder}
           onSelectFile={setActiveFilePath}
           onCreateFolder={handleCreateFolder}
@@ -833,11 +965,15 @@ export default function App() {
           draftContent={draftContent}
           fileLevelLock={fileLevelLock}
           lockedBlockOwners={lockedBlockOwners}
+          hasPdf={Boolean(pdfUrl)}
+          initialScrollTop={initialScrollTop}
           t={t}
           onToggleMode={() => setEditorMode(editorMode === "blocks" ? "raw" : "blocks")}
           onBlockChange={handleBlockChange}
           onReorderBlocks={handleReorderBlocks}
           onRawChange={handleRawChange}
+          onLocateLine={(line) => void handleLocateInPdf(line)}
+          onScrollPositionChange={handleEditorScrollPositionChange}
         />
 
         <div
@@ -856,6 +992,8 @@ export default function App() {
               : null) ?? "documento.pdf"
           }
           compiling={compiling}
+          targetPage={pdfTargetPage}
+          jumpSeq={pdfJumpSeq}
           diagnostics={compileResult?.diagnostics ?? []}
           rawLog={compileResult?.raw_log ?? ""}
           t={t}

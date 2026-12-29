@@ -115,7 +115,7 @@ impl LatexCompiler for TectonicCompiler {
         CompilerKind::Tectonic
     }
 
-    /// Monta `tectonic -X compile --outdir <out_dir> <main_tex>` sem `--shell-escape`.
+    /// Monta `tectonic -X compile --synctex --outdir <out_dir> <main_tex>` sem `--shell-escape`.
     fn build_command(&self, main_tex: &Path, out_dir: &Path) -> Command {
         let mut cmd = match &self.binary_path {
             Some(path) => Command::new(path),
@@ -123,6 +123,7 @@ impl LatexCompiler for TectonicCompiler {
         };
         cmd.arg("-X")
             .arg("compile")
+            .arg("--synctex")
             .arg("--outdir")
             .arg(out_dir)
             .arg(main_tex);
@@ -147,6 +148,7 @@ impl LatexCompiler for LatexmkCompiler {
             }
         }
         cmd.arg("-pdf")
+            .arg("-synctex=1")
             .arg("-interaction=nonstopmode")
             .arg("-file-line-error")
             .arg("-no-shell-escape")

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Translations } from "../i18n/translations";
 import type { ActiveLockView, ImagePayload, ProjectFilePayload } from "../types";
 import { BlockEditor } from "./BlockEditor";
@@ -17,11 +17,15 @@ interface EditorPaneProps {
   draftContent: string;
   fileLevelLock: ActiveLockView | null;
   lockedBlockOwners: Map<string, string>;
+  hasPdf: boolean;
+  initialScrollTop: number | null;
   t: Translations;
   onToggleMode: () => void;
   onBlockChange: (blockId: string, nextContent: string) => void;
   onReorderBlocks: (fromIndex: number, toIndex: number) => void;
   onRawChange: (nextContent: string) => void;
+  onLocateLine: (line: number) => void;
+  onScrollPositionChange?: (scrollTop: number) => void;
 }
 
 export function EditorPane({
@@ -34,15 +38,38 @@ export function EditorPane({
   draftContent,
   fileLevelLock,
   lockedBlockOwners,
+  hasPdf,
+  initialScrollTop,
   t,
   onToggleMode,
   onBlockChange,
   onReorderBlocks,
   onRawChange,
+  onLocateLine,
+  onScrollPositionChange,
 }: EditorPaneProps) {
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
+  const [cursorLine, setCursorLine] = useState(1);
+  const editorBodyRef = useRef<HTMLDivElement | null>(null);
+  const appliedScrollForPathRef = useRef<string | null>(null);
 
   const blocks = fileData?.blocks ?? [];
+
+  useEffect(() => {
+    if (
+      initialScrollTop !== null &&
+      fileData?.path &&
+      appliedScrollForPathRef.current !== fileData.path &&
+      editorBodyRef.current
+    ) {
+      appliedScrollForPathRef.current = fileData.path;
+      requestAnimationFrame(() => {
+        if (editorBodyRef.current) {
+          editorBodyRef.current.scrollTop = initialScrollTop;
+        }
+      });
+    }
+  }, [fileData?.path, initialScrollTop]);
 
   // Ao carregar um arquivo novo, retrai automaticamente o Preâmbulo (tudo antes de \begin{document})
   useEffect(() => {
@@ -89,6 +116,35 @@ export function EditorPane({
             {editorMode === "blocks" && blocks.length > 0 && (
               <button className="btn btn-sm" onClick={handleToggleAll}>
                 {allCollapsed ? t.expandAll : t.collapseAll}
+              </button>
+            )}
+            {editorMode === "raw" && (
+              <button
+                type="button"
+                className="btn btn-icon btn-sm"
+                disabled={!hasPdf}
+                title={t.locateInPdf}
+                aria-label={t.locateInPdf}
+                onClick={() => onLocateLine(cursorLine)}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="7" />
+                  <circle cx="12" cy="12" r="2" />
+                  <line x1="12" y1="2" x2="12" y2="5" />
+                  <line x1="12" y1="19" x2="12" y2="22" />
+                  <line x1="2" y1="12" x2="5" y2="12" />
+                  <line x1="19" y1="12" x2="22" y2="12" />
+                </svg>
               </button>
             )}
             <button
@@ -141,7 +197,11 @@ export function EditorPane({
         </div>
       )}
 
-      <div className="editor-body scroller">
+      <div
+        ref={editorBodyRef}
+        className="editor-body scroller"
+        onScroll={(e) => onScrollPositionChange?.(e.currentTarget.scrollTop)}
+      >
         {imageData ? (
           <ImagePreview image={imageData} />
         ) : !fileData ? (
@@ -156,9 +216,12 @@ export function EditorPane({
             blocks={blocks}
             lockedBlockOwners={lockedBlockOwners}
             collapsedIds={collapsedIds}
+            hasPdf={hasPdf}
+            locateLabel={t.locateInPdf}
             onToggleCollapse={handleToggleCollapse}
             onBlockChange={onBlockChange}
             onReorderBlocks={onReorderBlocks}
+            onLocateLine={onLocateLine}
           />
         ) : (
           <CodeMirrorEditor
@@ -167,6 +230,7 @@ export function EditorPane({
             readOnly={Boolean(fileLevelLock)}
             showLineNumbers
             onChange={onRawChange}
+            onCursorLineChange={setCursorLine}
           />
         )}
       </div>

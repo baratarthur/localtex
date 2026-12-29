@@ -6,9 +6,12 @@ interface BlockEditorProps {
   blocks: TexBlock[];
   lockedBlockOwners: Map<string, string>;
   collapsedIds: Set<string>;
+  hasPdf: boolean;
+  locateLabel: string;
   onToggleCollapse: (blockId: string) => void;
   onBlockChange: (blockId: string, nextContent: string) => void;
   onReorderBlocks: (fromIndex: number, toIndex: number) => void;
+  onLocateLine: (line: number) => void;
 }
 
 type Zone = "preamble" | "body" | "after" | "boundary";
@@ -25,9 +28,12 @@ export function BlockEditor({
   blocks,
   lockedBlockOwners,
   collapsedIds,
+  hasPdf,
+  locateLabel,
   onToggleCollapse,
   onBlockChange,
   onReorderBlocks,
+  onLocateLine,
 }: BlockEditorProps) {
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
@@ -175,7 +181,38 @@ export function BlockEditor({
                   </button>
                 </div>
 
-                {lockedBy && <span className="lock-badge">Bloqueado por {lockedBy}</span>}
+                <div className="block-header-actions">
+                  {lockedBy && <span className="lock-badge">Bloqueado por {lockedBy}</span>}
+                  {!isPreamble && (
+                    <button
+                      type="button"
+                      className="btn btn-icon btn-sm block-locate-btn"
+                      disabled={!hasPdf}
+                      title={locateLabel}
+                      aria-label={locateLabel}
+                      onClick={() => onLocateLine(block.start_line)}
+                    >
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <circle cx="12" cy="12" r="7" />
+                        <circle cx="12" cy="12" r="2" />
+                        <line x1="12" y1="2" x2="12" y2="5" />
+                        <line x1="12" y1="19" x2="12" y2="22" />
+                        <line x1="2" y1="12" x2="5" y2="12" />
+                        <line x1="19" y1="12" x2="22" y2="12" />
+                      </svg>
+                    </button>
+                  )}
+                </div>
               </div>
 
               {isCollapsed ? (

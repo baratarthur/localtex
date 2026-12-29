@@ -11,6 +11,8 @@ import type {
   ProjectEntryNode,
   ProjectFilePayload,
   ProjectSummary,
+  ProjectViewState,
+  SyncTexPosition,
   UserPreferences,
 } from "./types";
 
@@ -206,6 +208,44 @@ export async function compileProject(
     projectId,
     mainTex,
     compiler,
+  });
+}
+
+export async function getProjectViewState(
+  projectId: string
+): Promise<ProjectViewState> {
+  if (!isTauriRuntime()) {
+    return {
+      last_file_path: null,
+      editor_mode: null,
+      selected_folder: null,
+      collapsed_folders: [],
+      scroll_top: null,
+    };
+  }
+  return invoke<ProjectViewState>("get_project_view_state", { projectId });
+}
+
+export async function saveProjectViewState(
+  projectId: string,
+  viewState: ProjectViewState
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("save_project_view_state", { projectId, viewState });
+}
+
+export async function locateInPdf(
+  projectId: string,
+  filePath: string,
+  line: number,
+  mainTex?: string
+): Promise<SyncTexPosition | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<SyncTexPosition | null>("locate_in_pdf", {
+    projectId,
+    filePath,
+    line,
+    mainTex: mainTex ?? null,
   });
 }
 

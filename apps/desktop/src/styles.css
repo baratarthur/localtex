@@ -619,6 +619,32 @@ body,
   min-width: 0;
 }
 
+.block-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.block-locate-btn {
+  padding: 3px 5px;
+}
+
+.preview-header-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pdf-page-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
 .blocks-list.is-dragging-block {
   cursor: grabbing;
   user-select: none;
