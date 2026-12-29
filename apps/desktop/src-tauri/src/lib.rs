@@ -27,8 +27,6 @@ pub struct UserPreferences {
     pub theme: String,
     #[serde(default = "default_language")]
     pub language: String,
-    #[serde(default = "default_spellcheck")]
-    pub spellcheck: bool,
 }
 
 fn default_theme() -> String {
@@ -39,16 +37,11 @@ fn default_language() -> String {
     "pt-BR".to_string()
 }
 
-fn default_spellcheck() -> bool {
-    true
-}
-
 impl Default for UserPreferences {
     fn default() -> Self {
         Self {
             theme: default_theme(),
             language: default_language(),
-            spellcheck: default_spellcheck(),
         }
     }
 }

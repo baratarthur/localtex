@@ -7,8 +7,6 @@ interface BlockEditorProps {
   lockedBlockOwners: Map<string, string>;
   collapsedIds: Set<string>;
   hasPdf: boolean;
-  spellcheck: boolean;
-  language: string;
   extraLabels: string[];
   locateLabel: string;
   splitLabel: string;
@@ -34,8 +32,6 @@ export function BlockEditor({
   lockedBlockOwners,
   collapsedIds,
   hasPdf,
-  spellcheck,
-  language,
   extraLabels,
   locateLabel,
   splitLabel,
@@ -152,6 +148,8 @@ export function BlockEditor({
             key={block.id}
             data-block-index={index}
             data-block-id={block.id}
+            data-start-line={block.start_line}
+            data-end-line={block.end_line}
             className={`block-slot ${isDropTarget ? "drop-target" : ""}`}
           >
             {docStartIdx > 0 && index === 0 && (
@@ -252,8 +250,6 @@ export function BlockEditor({
                   fileKind="tex"
                   readOnly={isLocked}
                   autoHeight
-                  spellcheck={spellcheck}
-                  language={language}
                   extraLabels={extraLabels}
                   onChange={(next) => onBlockChange(block.id, next)}
                 />

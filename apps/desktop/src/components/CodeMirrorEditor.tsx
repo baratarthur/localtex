@@ -12,11 +12,11 @@ interface CodeMirrorEditorProps {
   readOnly?: boolean;
   autoHeight?: boolean;
   showLineNumbers?: boolean;
-  spellcheck?: boolean;
-  language?: string;
   extraLabels?: string[];
+  scrollToLine?: number | null;
   onChange: (nextValue: string) => void;
   onCursorLineChange?: (line: number) => void;
+  onTopLineChange?: (line: number) => void;
 }
 
 export function CodeMirrorEditor({
@@ -25,34 +25,26 @@ export function CodeMirrorEditor({
   readOnly = false,
   autoHeight = false,
   showLineNumbers = false,
-  spellcheck = true,
-  language = "pt-BR",
   extraLabels,
+  scrollToLine = null,
   onChange,
   onCursorLineChange,
+  onTopLineChange,
 }: CodeMirrorEditorProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   const onCursorLineRef = useRef(onCursorLineChange);
+  const onTopLineRef = useRef(onTopLineChange);
   const extraLabelsRef = useRef<string[]>(extraLabels ?? []);
   const readOnlyCompRef = useRef(new Compartment());
   const langCompRef = useRef(new Compartment());
-  const spellCompRef = useRef(new Compartment());
   const autoCompRef = useRef(new Compartment());
 
   onChangeRef.current = onChange;
   onCursorLineRef.current = onCursorLineChange;
+  onTopLineRef.current = onTopLineChange;
   extraLabelsRef.current = extraLabels ?? [];
-
-  function buildSpellAttributes(enabled: boolean, lang: string) {
-    return EditorView.contentAttributes.of({
-      spellcheck: enabled ? "true" : "false",
-      autocorrect: enabled ? "on" : "off",
-      autocapitalize: enabled ? "sentences" : "off",
-      lang,
-    });
-  }
 
   useEffect(() => {
     const host = hostRef.current;
@@ -62,6 +54,7 @@ export function CodeMirrorEditor({
       history(),
       bracketMatching(),
       EditorView.lineWrapping,
+      EditorView.contentAttributes.of({ spellcheck: "false" }),
       keymap.of([
         ...historyKeymap,
         { key: "Mod-y", run: redo },
@@ -72,7 +65,6 @@ export function CodeMirrorEditor({
         EditorView.editable.of(!readOnly),
       ]),
       langCompRef.current.of(languageForFileKind(fileKind)),
-      spellCompRef.current.of(buildSpellAttributes(spellcheck, language)),
       autoCompRef.current.of(
         fileKind === "tex"
           ? createLatexAutocomplete(() => extraLabelsRef.current)
@@ -104,7 +96,26 @@ export function CodeMirrorEditor({
     });
     viewRef.current = view;
 
+    const reportTopLine = () => {
+      if (!onTopLineRef.current) return;
+      const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop);
+      const lineNum = view.state.doc.lineAt(block.from).number;
+      onTopLineRef.current(lineNum);
+    };
+    view.scrollDOM.addEventListener("scroll", reportTopLine, { passive: true });
+
+    if (scrollToLine && scrollToLine > 0) {
+      const clamped = Math.min(scrollToLine, view.state.doc.lines);
+      const pos = view.state.doc.line(clamped).from;
+      requestAnimationFrame(() => {
+        view.dispatch({
+          effects: EditorView.scrollIntoView(pos, { y: "start" }),
+        });
+      });
+    }
+
     return () => {
+      view.scrollDOM.removeEventListener("scroll", reportTopLine);
       view.destroy();
       viewRef.current = null;
     };
@@ -151,17 +162,6 @@ export function CodeMirrorEditor({
       ],
     });
   }, [fileKind]);
-
-  // Atualiza corretor ortográfico nativo (Windows WebView2 / macOS WKWebView / Linux WebKitGTK)
-  useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-    view.dispatch({
-      effects: spellCompRef.current.reconfigure(
-        buildSpellAttributes(spellcheck, language)
-      ),
-    });
-  }, [spellcheck, language]);
 
   return (
     <div

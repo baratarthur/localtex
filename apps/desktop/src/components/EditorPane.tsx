@@ -19,8 +19,6 @@ interface EditorPaneProps {
   fileLevelLock: ActiveLockView | null;
   lockedBlockOwners: Map<string, string>;
   hasPdf: boolean;
-  spellcheck: boolean;
-  language: string;
   initialScrollTop: number | null;
   t: Translations;
   onNewProject: () => void;
@@ -47,8 +45,6 @@ export function EditorPane({
   fileLevelLock,
   lockedBlockOwners,
   hasPdf,
-  spellcheck,
-  language,
   initialScrollTop,
   t,
   onNewProject,
@@ -64,10 +60,64 @@ export function EditorPane({
 }: EditorPaneProps) {
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
   const [cursorLine, setCursorLine] = useState(1);
+  const [rawScrollToLine, setRawScrollToLine] = useState<number | null>(null);
   const editorBodyRef = useRef<HTMLDivElement | null>(null);
   const appliedScrollForPathRef = useRef<string | null>(null);
+  const rawTopLineRef = useRef<number>(1);
+  const pendingBlockSyncLineRef = useRef<number | null>(null);
 
   const blocks = fileData?.blocks ?? [];
+
+  // Ao voltar do Modo Código para o Modo Blocos, rola até o bloco da mesma linha
+  useEffect(() => {
+    if (editorMode !== "blocks" || pendingBlockSyncLineRef.current === null) return;
+    const targetLine = pendingBlockSyncLineRef.current;
+    pendingBlockSyncLineRef.current = null;
+    requestAnimationFrame(() => {
+      const container = editorBodyRef.current;
+      if (!container) return;
+      const slots = Array.from(
+        container.querySelectorAll<HTMLElement>("[data-start-line]")
+      );
+      const match =
+        slots.find((el) => {
+          const start = Number(el.dataset.startLine);
+          const end = Number(el.dataset.endLine ?? start);
+          return targetLine >= start && targetLine <= end;
+        }) ??
+        slots.find((el) => Number(el.dataset.startLine) >= targetLine) ??
+        slots[slots.length - 1];
+      if (match) {
+        const containerRect = container.getBoundingClientRect();
+        const matchRect = match.getBoundingClientRect();
+        container.scrollTop += matchRect.top - containerRect.top - 10;
+      }
+    });
+  }, [editorMode, fileData?.path]);
+
+  function handleToggleModeSynced() {
+    if (editorMode === "blocks") {
+      const container = editorBodyRef.current;
+      if (container) {
+        const containerRect = container.getBoundingClientRect();
+        const slots = Array.from(
+          container.querySelectorAll<HTMLElement>("[data-start-line]")
+        );
+        const firstVisible = slots.find(
+          (el) => el.getBoundingClientRect().bottom >= containerRect.top + 8
+        );
+        if (firstVisible) {
+          const line = Number(firstVisible.dataset.startLine);
+          if (!Number.isNaN(line) && line > 0) {
+            setRawScrollToLine(line);
+          }
+        }
+      }
+    } else {
+      pendingBlockSyncLineRef.current = rawTopLineRef.current;
+    }
+    onToggleMode();
+  }
 
   const documentLabels = useMemo(() => {
     const found = new Set<string>();
@@ -176,7 +226,7 @@ export function EditorPane({
               className="btn btn-icon btn-sm"
               title={editorMode === "blocks" ? t.codeMode : t.blocksMode}
               aria-label={editorMode === "blocks" ? t.codeMode : t.blocksMode}
-              onClick={onToggleMode}
+              onClick={handleToggleModeSynced}
             >
               {editorMode === "blocks" ? (
                 <svg
@@ -278,8 +328,6 @@ export function EditorPane({
             lockedBlockOwners={lockedBlockOwners}
             collapsedIds={collapsedIds}
             hasPdf={hasPdf}
-            spellcheck={spellcheck}
-            language={language}
             extraLabels={documentLabels}
             locateLabel={t.locateInPdf}
             splitLabel={t.splitBlockBtn}
@@ -295,11 +343,13 @@ export function EditorPane({
             fileKind={fileData.kind}
             readOnly={Boolean(fileLevelLock)}
             showLineNumbers
-            spellcheck={spellcheck}
-            language={language}
             extraLabels={documentLabels}
+            scrollToLine={rawScrollToLine}
             onChange={onRawChange}
             onCursorLineChange={setCursorLine}
+            onTopLineChange={(line) => {
+              rawTopLineRef.current = line;
+            }}
           />
         )}
       </div>

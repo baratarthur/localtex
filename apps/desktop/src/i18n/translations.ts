@@ -25,7 +25,6 @@ export interface Translations {
   focusModeBtn: string;
   exitFocusModeBtn: string;
   autoCompileBtn: string;
-  spellcheckLabel: string;
   pdfPreview: string;
   pdfPageBadge: (page: number) => string;
   logsBtn: string;
@@ -134,7 +133,6 @@ const PT_BR: Translations = {
   focusModeBtn: "Modo Foco (F11)",
   exitFocusModeBtn: "Sair do Foco (F11 / Esc)",
   autoCompileBtn: "Auto-compilar (2,5s)",
-  spellcheckLabel: "Corretor ortográfico nativo",
   pdfPreview: "Preview PDF",
   pdfPageBadge: (page) => `Pág. ${page}`,
   logsBtn: "Logs",
@@ -223,7 +221,7 @@ const PT_BR: Translations = {
   aboutShortcuts: [
     { key: "Ctrl + S", desc: "Salva o arquivo atual e compila o PDF automaticamente." },
     { key: "Ctrl + F", desc: "Busca texto dentro do editor ativo." },
-    { key: "Ctrl + ,", desc: "Abre as Preferências (tema, idioma e corretor ortográfico)." },
+    { key: "Ctrl + ,", desc: "Abre as Preferências (tema e idioma)." },
     { key: "F11", desc: "Ativa/desativa o Modo Foco (tela cheia, barra lateral recolhida e toggle de auto-compilação com debounce)." },
     { key: "Ctrl + Z / Ctrl + Y", desc: "Desfaz e refaz edições de texto e reorganização de blocos." },
     { key: "\\ (Autocomplete)", desc: "Digite \\ em arquivos .tex para completar comandos, ambientes e \\ref{}." },
@@ -274,7 +272,6 @@ const EN: Translations = {
   focusModeBtn: "Focus Mode (F11)",
   exitFocusModeBtn: "Exit Focus (F11 / Esc)",
   autoCompileBtn: "Auto-compile (2.5s)",
-  spellcheckLabel: "Native spellcheck",
   pdfPreview: "PDF Preview",
   pdfPageBadge: (page) => `Page ${page}`,
   logsBtn: "Logs",
@@ -363,7 +360,7 @@ const EN: Translations = {
   aboutShortcuts: [
     { key: "Ctrl + S", desc: "Saves the current file and automatically compiles the PDF." },
     { key: "Ctrl + F", desc: "Searches text inside the active editor." },
-    { key: "Ctrl + ,", desc: "Opens Preferences (theme, language, and spellcheck)." },
+    { key: "Ctrl + ,", desc: "Opens Preferences (theme and language)." },
     { key: "F11", desc: "Toggles Focus Mode (fullscreen, collapsed sidebar, and debounced auto-compile toggle)." },
     { key: "Ctrl + Z / Ctrl + Y", desc: "Undoes and redoes text edits and block actions." },
     { key: "\\ (Autocomplete)", desc: "Type \\ in .tex files to autocomplete LaTeX commands, environments, and \\ref{}." },
@@ -414,7 +411,6 @@ const ES: Translations = {
   focusModeBtn: "Modo Enfoque (F11)",
   exitFocusModeBtn: "Salir de Enfoque (F11 / Esc)",
   autoCompileBtn: "Auto-compilar (2,5s)",
-  spellcheckLabel: "Corrector ortográfico nativo",
   pdfPreview: "Vista previa PDF",
   pdfPageBadge: (page) => `Pág. ${page}`,
   logsBtn: "Logs",
@@ -503,7 +499,7 @@ const ES: Translations = {
   aboutShortcuts: [
     { key: "Ctrl + S", desc: "Guarda el archivo actual y compila el PDF automáticamente." },
     { key: "Ctrl + F", desc: "Busca texto dentro del editor activo." },
-    { key: "Ctrl + ,", desc: "Abre Preferencias (tema, idioma y corrector ortográfico)." },
+    { key: "Ctrl + ,", desc: "Abre Preferencias (tema e idioma)." },
     { key: "F11", desc: "Activa/desactiva el Modo Enfoque (pantalla completa, barra lateral oculta y toggle de auto-compilación)." },
     { key: "Ctrl + Z / Ctrl + Y", desc: "Deshace y rehace ediciones de texto y bloques." },
     { key: "\\ (Autocompletado)", desc: "Escribe \\ en archivos .tex para completar comandos, entornos y \\ref{}." },

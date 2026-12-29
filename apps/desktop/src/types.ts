@@ -70,7 +70,6 @@ export interface GitStatusSummary {
 export interface UserPreferences {
   theme: "system" | "light" | "dark" | "eye-fatigue";
   language: "pt-BR" | "en" | "es";
-  spellcheck: boolean;
 }
 
 export type BlockKind =

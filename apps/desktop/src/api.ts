@@ -32,7 +32,7 @@ export async function getStartupWarning(): Promise<string | null> {
 }
 
 export async function getPreferences(): Promise<UserPreferences> {
-  if (!isTauriRuntime()) return { theme: "system", language: "pt-BR", spellcheck: true };
+  if (!isTauriRuntime()) return { theme: "system", language: "pt-BR" };
   return invoke<UserPreferences>("get_preferences");
 }
 

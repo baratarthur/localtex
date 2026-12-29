@@ -94,7 +94,6 @@ export default function App() {
   const [preferences, setPreferences] = useState<UserPreferences>({
     theme: "system",
     language: "pt-BR",
-    spellcheck: true,
   });
   const [focusMode, setFocusMode] = useState(false);
   const [autoCompileEnabled, setAutoCompileEnabled] = useState(true);
@@ -113,6 +112,7 @@ export default function App() {
   const scrollTopRef = useRef<number | null>(null);
   const saveViewTimerRef = useRef<number | null>(null);
   const lastCompiledMainTexRef = useRef<string | null>(null);
+  const lastLocatedRef = useRef<{ filePath: string; line: number } | null>(null);
   const sidebarBeforeFocusRef = useRef(true);
   const compilingRef = useRef(false);
   const queuedCompileRef = useRef(false);
@@ -229,6 +229,7 @@ export default function App() {
     setInitialScrollTop(null);
     scrollTopRef.current = null;
     setPdfTargetPage(null);
+    lastLocatedRef.current = null;
 
     void Promise.all([
       listProjectEntries(activeProjectId),
@@ -1011,8 +1012,26 @@ export default function App() {
     try {
       const res = await compileProject(activeProjectId, targetTex, compiler);
       lastCompiledMainTexRef.current = targetTex;
-      setPdfTargetPage(null);
       setCompileResult(res);
+      if (res.success && lastLocatedRef.current) {
+        try {
+          const pinned = lastLocatedRef.current;
+          const pos = await locateInPdf(
+            activeProjectId,
+            pinned.filePath,
+            pinned.line,
+            targetTex
+          );
+          if (pos && pos.page > 0) {
+            setPdfTargetPage(pos.page);
+            setPdfJumpSeq((prev) => prev + 1);
+          }
+        } catch {
+          // ignora se o SyncTeX não puder ser consultado
+        }
+      } else if (!lastLocatedRef.current) {
+        setPdfTargetPage(null);
+      }
       setStatusMsg(
         res.success
           ? `Compilado com sucesso (${res.diagnostics.length} diagnósticos).`
@@ -1032,6 +1051,7 @@ export default function App() {
 
   async function handleLocateInPdf(line: number) {
     if (!activeProjectId || !activeFilePath || !pdfUrl) return;
+    lastLocatedRef.current = { filePath: activeFilePath, line };
     try {
       const pos = await locateInPdf(
         activeProjectId,
@@ -1186,8 +1206,6 @@ export default function App() {
           fileLevelLock={fileLevelLock}
           lockedBlockOwners={lockedBlockOwners}
           hasPdf={Boolean(pdfUrl)}
-          spellcheck={preferences.spellcheck}
-          language={preferences.language}
           initialScrollTop={initialScrollTop}
           t={t}
           onNewProject={() => {
