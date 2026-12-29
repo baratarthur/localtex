@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, redo } from "@codemirror/commands";
 import { bracketMatching } from "@codemirror/language";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
+import { createLatexAutocomplete } from "../editor/latexAutocomplete";
 import { languageForFileKind } from "../editor/latexLanguage";
 
 interface CodeMirrorEditorProps {
@@ -11,6 +12,9 @@ interface CodeMirrorEditorProps {
   readOnly?: boolean;
   autoHeight?: boolean;
   showLineNumbers?: boolean;
+  spellcheck?: boolean;
+  language?: string;
+  extraLabels?: string[];
   onChange: (nextValue: string) => void;
   onCursorLineChange?: (line: number) => void;
 }
@@ -21,6 +25,9 @@ export function CodeMirrorEditor({
   readOnly = false,
   autoHeight = false,
   showLineNumbers = false,
+  spellcheck = true,
+  language = "pt-BR",
+  extraLabels,
   onChange,
   onCursorLineChange,
 }: CodeMirrorEditorProps) {
@@ -28,11 +35,24 @@ export function CodeMirrorEditor({
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   const onCursorLineRef = useRef(onCursorLineChange);
+  const extraLabelsRef = useRef<string[]>(extraLabels ?? []);
   const readOnlyCompRef = useRef(new Compartment());
   const langCompRef = useRef(new Compartment());
+  const spellCompRef = useRef(new Compartment());
+  const autoCompRef = useRef(new Compartment());
 
   onChangeRef.current = onChange;
   onCursorLineRef.current = onCursorLineChange;
+  extraLabelsRef.current = extraLabels ?? [];
+
+  function buildSpellAttributes(enabled: boolean, lang: string) {
+    return EditorView.contentAttributes.of({
+      spellcheck: enabled ? "true" : "false",
+      autocorrect: enabled ? "on" : "off",
+      autocapitalize: enabled ? "sentences" : "off",
+      lang,
+    });
+  }
 
   useEffect(() => {
     const host = hostRef.current;
@@ -42,12 +62,22 @@ export function CodeMirrorEditor({
       history(),
       bracketMatching(),
       EditorView.lineWrapping,
-      keymap.of([...defaultKeymap, ...historyKeymap]),
+      keymap.of([
+        ...historyKeymap,
+        { key: "Mod-y", run: redo },
+        ...defaultKeymap,
+      ]),
       readOnlyCompRef.current.of([
         EditorState.readOnly.of(readOnly),
         EditorView.editable.of(!readOnly),
       ]),
       langCompRef.current.of(languageForFileKind(fileKind)),
+      spellCompRef.current.of(buildSpellAttributes(spellcheck, language)),
+      autoCompRef.current.of(
+        fileKind === "tex"
+          ? createLatexAutocomplete(() => extraLabelsRef.current)
+          : []
+      ),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           onChangeRef.current(update.state.doc.toString());
@@ -106,14 +136,32 @@ export function CodeMirrorEditor({
     });
   }, [readOnly]);
 
-  // Atualiza linguagem se o tipo de arquivo mudar
+  // Atualiza linguagem e autocomplete se o tipo de arquivo mudar
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
     view.dispatch({
-      effects: langCompRef.current.reconfigure(languageForFileKind(fileKind)),
+      effects: [
+        langCompRef.current.reconfigure(languageForFileKind(fileKind)),
+        autoCompRef.current.reconfigure(
+          fileKind === "tex"
+            ? createLatexAutocomplete(() => extraLabelsRef.current)
+            : []
+        ),
+      ],
     });
   }, [fileKind]);
+
+  // Atualiza corretor ortográfico nativo (Windows WebView2 / macOS WKWebView / Linux WebKitGTK)
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: spellCompRef.current.reconfigure(
+        buildSpellAttributes(spellcheck, language)
+      ),
+    });
+  }, [spellcheck, language]);
 
   return (
     <div

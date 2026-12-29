@@ -40,6 +40,9 @@ pub struct GitCommitGraphRow {
 pub struct GitStatusSummary {
     pub is_repo: bool,
     pub current_branch: Option<String>,
+    pub remote_url: Option<String>,
+    pub user_name: Option<String>,
+    pub user_email: Option<String>,
     pub ahead: usize,
     pub behind: usize,
     pub branches: Vec<GitBranchInfo>,
@@ -126,11 +129,56 @@ pub fn is_git_repo(root: &Path) -> bool {
 
 /// Inicializa um repositório Git novo já na branch `main`.
 pub fn init_repo(root: &Path) -> Result<(), String> {
-    if run_git(Some(root), &["init", "-b", "main"]).is_err() {
-        run_git(Some(root), &["init"])?;
-        let _ = run_git(Some(root), &["symbolic-ref", "HEAD", "refs/heads/main"]);
+    init_repo_with_remote(root, None)
+}
+
+/// Inicializa um repositório Git na branch `main` e opcionalmente conecta o `origin`.
+pub fn init_repo_with_remote(root: &Path, remote_url: Option<&str>) -> Result<(), String> {
+    if !is_git_repo(root) {
+        if run_git(Some(root), &["init", "-b", "main"]).is_err() {
+            run_git(Some(root), &["init"])?;
+            let _ = run_git(Some(root), &["symbolic-ref", "HEAD", "refs/heads/main"]);
+        }
+    }
+    if let Some(url) = remote_url.map(str::trim).filter(|u| !u.is_empty()) {
+        set_remote_origin(root, url)?;
     }
     Ok(())
+}
+
+/// Define ou atualiza o remote `origin` do repositório.
+pub fn set_remote_origin(root: &Path, remote_url: &str) -> Result<(), String> {
+    let trimmed = remote_url.trim();
+    if trimmed.is_empty() {
+        return Err("Informe uma URL de repositório válida.".into());
+    }
+    if run_git(Some(root), &["remote", "get-url", "origin"]).is_ok() {
+        run_git(Some(root), &["remote", "set-url", "origin", trimmed])?;
+    } else {
+        run_git(Some(root), &["remote", "add", "origin", trimmed])?;
+    }
+    Ok(())
+}
+
+/// Configura `user.name` e `user.email` localmente (`.git/config`) apenas para este projeto.
+pub fn set_local_identity(root: &Path, name: &str, email: &str) -> Result<(), String> {
+    let name_trimmed = name.trim();
+    let email_trimmed = email.trim();
+    if !name_trimmed.is_empty() {
+        run_git(Some(root), &["config", "--local", "user.name", name_trimmed])?;
+    }
+    if !email_trimmed.is_empty() {
+        run_git(Some(root), &["config", "--local", "user.email", email_trimmed])?;
+    }
+    Ok(())
+}
+
+fn read_git_config(root: &Path, key: &str) -> Option<String> {
+    run_git(Some(root), &["config", "--local", key])
+        .or_else(|_| run_git(Some(root), &["config", key]))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
 }
 
 fn has_commits(root: &Path) -> bool {
@@ -162,6 +210,9 @@ pub fn get_status_summary(root: &Path, max_commits: usize) -> Result<GitStatusSu
         return Ok(GitStatusSummary {
             is_repo: false,
             current_branch: None,
+            remote_url: None,
+            user_name: None,
+            user_email: None,
             ahead: 0,
             behind: 0,
             branches: Vec::new(),
@@ -187,6 +238,13 @@ pub fn get_status_summary(root: &Path, max_commits: usize) -> Result<GitStatusSu
         }
     }
 
+    let remote_url = run_git(Some(root), &["remote", "get-url", "origin"])
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let user_name = read_git_config(root, "user.name");
+    let user_email = read_git_config(root, "user.email");
+
     let (ahead, behind) = compute_ahead_behind(root);
     let changes = list_changes(root)?;
     let commits = if has_commits(root) {
@@ -198,6 +256,9 @@ pub fn get_status_summary(root: &Path, max_commits: usize) -> Result<GitStatusSu
     Ok(GitStatusSummary {
         is_repo: true,
         current_branch,
+        remote_url,
+        user_name,
+        user_email,
         ahead,
         behind,
         branches,

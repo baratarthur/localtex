@@ -372,6 +372,12 @@ body,
   min-height: 0;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell:not(.is-resizing) .workspace-grid {
+    transition: grid-template-columns 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
 .resize-handle {
   width: 6px;
   cursor: col-resize;
@@ -630,6 +636,46 @@ body,
   padding: 3px 5px;
 }
 
+.block-split-btn {
+  padding: 2px 7px;
+  font-size: 11px;
+}
+
+.dialog-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.cm-tooltip-autocomplete {
+  background: var(--bg-surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22) !important;
+  color: var(--text-primary) !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+  font-size: 12.5px !important;
+  overflow: hidden;
+}
+
+.cm-tooltip-autocomplete ul li {
+  padding: 4px 10px !important;
+}
+
+.cm-tooltip-autocomplete ul li[aria-selected] {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+}
+
+.cm-completionDetail {
+  margin-left: 8px;
+  opacity: 0.72;
+  font-style: normal !important;
+}
+
 .preview-header-title {
   display: inline-flex;
   align-items: center;
@@ -643,6 +689,112 @@ body,
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--accent);
+}
+
+.welcome-hub {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 28px;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 32px 24px;
+}
+
+.welcome-hero h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+
+.welcome-hero p {
+  margin: 0 0 18px;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.welcome-primary-btn {
+  padding: 10px 18px;
+  font-size: 14px;
+}
+
+.welcome-tips-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.welcome-tips-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.welcome-tip-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.welcome-tip-card span {
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.welcome-mcp-line {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.git-muted-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.git-identity-toggle {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.git-identity-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.git-remote-line {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .blocks-list.is-dragging-block {

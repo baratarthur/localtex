@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import {
   gitCheckoutBranch,
   gitCommit,
+  gitConnectRemote,
   gitCreateBranch,
   gitDiscard,
   gitInit,
   gitPull,
   gitPush,
+  gitSetIdentity,
   gitStage,
   gitStatus,
   gitUnstage,
@@ -37,6 +39,10 @@ export function GitPanel({
   const [commitMsg, setCommitMsg] = useState("");
   const [creatingBranch, setCreatingBranch] = useState(false);
   const [newBranchName, setNewBranchName] = useState("");
+  const [connectUrl, setConnectUrl] = useState("");
+  const [identityOpen, setIdentityOpen] = useState(false);
+  const [userNameInput, setUserNameInput] = useState("");
+  const [userEmailInput, setUserEmailInput] = useState("");
 
   const refresh = useCallback(async () => {
     if (!projectId) {
@@ -47,6 +53,8 @@ export function GitPanel({
     try {
       const data = await gitStatus(projectId);
       setSummary(data);
+      setUserNameInput(data.user_name ?? "");
+      setUserEmailInput(data.user_email ?? "");
     } catch (err) {
       setFeedback(String(err));
     } finally {
@@ -140,19 +148,73 @@ export function GitPanel({
 
   if (summary && !summary.is_repo) {
     return (
-      <div className="empty-state">
-        <strong>{t.gitNoRepoTitle}</strong>
-        <span>{t.gitNoRepoHint}</span>
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={busy}
-          onClick={() =>
-            void runAction(() => gitInit(projectId), t.gitInitMain)
-          }
-        >
-          {t.gitInitMain}
-        </button>
+      <div className="git-panel scroller">
+        <div className="empty-state">
+          <strong>{t.gitNoRepoTitle}</strong>
+          <span>{t.gitNoRepoHint}</span>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={busy}
+            onClick={() =>
+              void runAction(() => gitInit(projectId), t.gitInitMain)
+            }
+          >
+            {t.gitInitMain}
+          </button>
+        </div>
+
+        <div className="git-section">
+          <div className="git-section-header">
+            <span>{t.gitConnectRemoteTitle}</span>
+          </div>
+          <p className="git-muted-hint">{t.gitConnectRemoteHint}</p>
+          <input
+            className="create-input"
+            type="text"
+            placeholder={t.gitRemoteUrlPlaceholder}
+            value={connectUrl}
+            disabled={busy}
+            onChange={(e) => setConnectUrl(e.target.value)}
+          />
+          <input
+            className="create-input"
+            type="text"
+            placeholder={t.gitUserNamePlaceholder}
+            value={userNameInput}
+            disabled={busy}
+            onChange={(e) => setUserNameInput(e.target.value)}
+          />
+          <input
+            className="create-input"
+            type="email"
+            placeholder={t.gitUserEmailPlaceholder}
+            value={userEmailInput}
+            disabled={busy}
+            onChange={(e) => setUserEmailInput(e.target.value)}
+          />
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={busy || !connectUrl.trim()}
+            onClick={() =>
+              void runAction(
+                async () => {
+                  await gitConnectRemote(
+                    projectId,
+                    connectUrl.trim(),
+                    userNameInput,
+                    userEmailInput
+                  );
+                  setConnectUrl("");
+                },
+                `Git: origin -> ${connectUrl.trim()}`
+              )
+            }
+          >
+            {t.gitConnectBtn}
+          </button>
+        </div>
       </div>
     );
   }
@@ -459,6 +521,89 @@ export function GitPanel({
                 )}
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      {/* Conectar remoto se o repo local ainda não tiver origin */}
+      {summary && !summary.remote_url && (
+        <div className="git-section">
+          <div className="git-section-header">
+            <span>{t.gitConnectRemoteTitle}</span>
+          </div>
+          <p className="git-muted-hint">{t.gitConnectRemoteHint}</p>
+          <input
+            className="create-input"
+            type="text"
+            placeholder={t.gitRemoteUrlPlaceholder}
+            value={connectUrl}
+            disabled={busy}
+            onChange={(e) => setConnectUrl(e.target.value)}
+          />
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={busy || !connectUrl.trim()}
+            onClick={() =>
+              void runAction(
+                async () => {
+                  await gitConnectRemote(projectId, connectUrl.trim());
+                  setConnectUrl("");
+                },
+                `Git: origin -> ${connectUrl.trim()}`
+              )
+            }
+          >
+            {t.gitConnectBtn}
+          </button>
+        </div>
+      )}
+
+      {/* Identidade local (user.name / user.email) + remote */}
+      <div className="git-section">
+        <button
+          type="button"
+          className="git-identity-toggle"
+          onClick={() => setIdentityOpen((v) => !v)}
+        >
+          <span>{identityOpen ? "▾" : "▸"} {t.gitIdentityTitle}</span>
+        </button>
+        {identityOpen && (
+          <div className="git-identity-body">
+            {summary?.remote_url && (
+              <div className="git-remote-line" title={summary.remote_url}>
+                <code>origin:</code> {summary.remote_url}
+              </div>
+            )}
+            <input
+              className="create-input"
+              type="text"
+              placeholder={t.gitUserNamePlaceholder}
+              value={userNameInput}
+              disabled={busy}
+              onChange={(e) => setUserNameInput(e.target.value)}
+            />
+            <input
+              className="create-input"
+              type="email"
+              placeholder={t.gitUserEmailPlaceholder}
+              value={userEmailInput}
+              disabled={busy}
+              onChange={(e) => setUserEmailInput(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={busy || (!userNameInput.trim() && !userEmailInput.trim())}
+              onClick={() =>
+                void runAction(
+                  () => gitSetIdentity(projectId, userNameInput, userEmailInput),
+                  t.gitIdentitySaved
+                )
+              }
+            >
+              {t.gitSaveIdentityBtn}
+            </button>
           </div>
         )}
       </div>

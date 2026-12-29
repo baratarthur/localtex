@@ -1,4 +1,5 @@
 export type CompilerKind = "tectonic" | "latexmk";
+export type ProjectTemplate = "blank" | "ieee" | "acm" | "sbc" | "from-file";
 
 export interface ProjectSummary {
   id: string;
@@ -56,6 +57,9 @@ export interface GitCommitGraphRow {
 export interface GitStatusSummary {
   is_repo: boolean;
   current_branch: string | null;
+  remote_url: string | null;
+  user_name: string | null;
+  user_email: string | null;
   ahead: number;
   behind: number;
   branches: GitBranchInfo[];
@@ -66,6 +70,7 @@ export interface GitStatusSummary {
 export interface UserPreferences {
   theme: "system" | "light" | "dark" | "eye-fatigue";
   language: "pt-BR" | "en" | "es";
+  spellcheck: boolean;
 }
 
 export type BlockKind =

@@ -11,6 +11,7 @@ import type {
   ProjectEntryNode,
   ProjectFilePayload,
   ProjectSummary,
+  ProjectTemplate,
   ProjectViewState,
   SyncTexPosition,
   UserPreferences,
@@ -31,7 +32,7 @@ export async function getStartupWarning(): Promise<string | null> {
 }
 
 export async function getPreferences(): Promise<UserPreferences> {
-  if (!isTauriRuntime()) return { theme: "system", language: "pt-BR" };
+  if (!isTauriRuntime()) return { theme: "system", language: "pt-BR", spellcheck: true };
   return invoke<UserPreferences>("get_preferences");
 }
 
@@ -48,6 +49,36 @@ export async function pickProjectFolder(): Promise<string | null> {
     title: "Selecione a pasta do projeto LaTeX",
   });
   return typeof selected === "string" ? selected : null;
+}
+
+export async function pickTemplateFile(): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const selected = await open({
+    directory: false,
+    multiple: false,
+    title: "Selecione um arquivo .tex ou .zip de template",
+    filters: [
+      {
+        name: "Templates LaTeX",
+        extensions: ["tex", "zip"],
+      },
+    ],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function createProjectFromTemplate(
+  parentDir: string,
+  projectName: string,
+  template: ProjectTemplate,
+  sourceFile?: string | null
+): Promise<ProjectSummary> {
+  return invoke<ProjectSummary>("create_project_from_template", {
+    parentDir,
+    projectName,
+    template,
+    sourceFile: sourceFile ?? null,
+  });
 }
 
 export async function listProjects(): Promise<ProjectSummary[]> {
@@ -258,6 +289,28 @@ export async function gitCloneProject(
 
 export async function gitInit(projectId: string): Promise<void> {
   return invoke<void>("git_init", { projectId });
+}
+
+export async function gitConnectRemote(
+  projectId: string,
+  remoteUrl: string,
+  userName?: string,
+  userEmail?: string
+): Promise<void> {
+  return invoke<void>("git_connect_remote", {
+    projectId,
+    remoteUrl,
+    userName: userName?.trim() || null,
+    userEmail: userEmail?.trim() || null,
+  });
+}
+
+export async function gitSetIdentity(
+  projectId: string,
+  userName: string,
+  userEmail: string
+): Promise<void> {
+  return invoke<void>("git_set_identity", { projectId, userName, userEmail });
 }
 
 export async function gitStatus(projectId: string): Promise<GitStatusSummary> {

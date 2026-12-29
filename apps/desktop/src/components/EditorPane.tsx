@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Translations } from "../i18n/translations";
 import type { ActiveLockView, ImagePayload, ProjectFilePayload } from "../types";
 import { BlockEditor } from "./BlockEditor";
@@ -8,6 +8,7 @@ import { ImagePreview } from "./ImagePreview";
 export type EditorMode = "blocks" | "raw";
 
 interface EditorPaneProps {
+  hasProject: boolean;
   activeFilePath: string | null;
   dirty: boolean;
   editorMode: EditorMode;
@@ -18,17 +19,24 @@ interface EditorPaneProps {
   fileLevelLock: ActiveLockView | null;
   lockedBlockOwners: Map<string, string>;
   hasPdf: boolean;
+  spellcheck: boolean;
+  language: string;
   initialScrollTop: number | null;
   t: Translations;
+  onNewProject: () => void;
+  onOpenFolder: () => void;
+  onCloneRepo: () => void;
   onToggleMode: () => void;
   onBlockChange: (blockId: string, nextContent: string) => void;
   onReorderBlocks: (fromIndex: number, toIndex: number) => void;
+  onSplitBlock: (blockId: string) => void;
   onRawChange: (nextContent: string) => void;
   onLocateLine: (line: number) => void;
   onScrollPositionChange?: (scrollTop: number) => void;
 }
 
 export function EditorPane({
+  hasProject,
   activeFilePath,
   dirty,
   editorMode,
@@ -39,11 +47,17 @@ export function EditorPane({
   fileLevelLock,
   lockedBlockOwners,
   hasPdf,
+  spellcheck,
+  language,
   initialScrollTop,
   t,
+  onNewProject,
+  onOpenFolder,
+  onCloneRepo,
   onToggleMode,
   onBlockChange,
   onReorderBlocks,
+  onSplitBlock,
   onRawChange,
   onLocateLine,
   onScrollPositionChange,
@@ -54,6 +68,16 @@ export function EditorPane({
   const appliedScrollForPathRef = useRef<string | null>(null);
 
   const blocks = fileData?.blocks ?? [];
+
+  const documentLabels = useMemo(() => {
+    const found = new Set<string>();
+    const re = /\\label\{([^}\s]+)\}/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(draftContent)) !== null) {
+      if (m[1]) found.add(m[1]);
+    }
+    return Array.from(found);
+  }, [draftContent]);
 
   useEffect(() => {
     if (
@@ -204,6 +228,43 @@ export function EditorPane({
       >
         {imageData ? (
           <ImagePreview image={imageData} />
+        ) : !hasProject ? (
+          <div className="welcome-hub">
+            <div className="welcome-hero">
+              <h2>{t.welcomeTitle}</h2>
+              <p>{t.welcomeSubtitle}</p>
+              <div className="welcome-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary welcome-primary-btn"
+                  onClick={onNewProject}
+                >
+                  + {t.newProjectBtn}
+                </button>
+                <button type="button" className="btn" onClick={onOpenFolder}>
+                  {t.openFolderBtn}
+                </button>
+                <button type="button" className="btn" onClick={onCloneRepo}>
+                  {t.cloneRepoBtn}
+                </button>
+              </div>
+            </div>
+
+            <div className="welcome-tips-section">
+              <div className="welcome-tips-title">{t.welcomeShortcutsTitle}</div>
+              <div className="welcome-tips-grid">
+                {t.welcomeTips.map((tip) => (
+                  <div key={tip.title} className="welcome-tip-card">
+                    <strong>{tip.title}</strong>
+                    <span>{tip.desc}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="welcome-mcp-line">
+                MCP: <code>{mcpUrl}</code>
+              </div>
+            </div>
+          </div>
         ) : !fileData ? (
           <div className="empty-state">
             <strong>{t.welcomeTitle}</strong>
@@ -217,10 +278,15 @@ export function EditorPane({
             lockedBlockOwners={lockedBlockOwners}
             collapsedIds={collapsedIds}
             hasPdf={hasPdf}
+            spellcheck={spellcheck}
+            language={language}
+            extraLabels={documentLabels}
             locateLabel={t.locateInPdf}
+            splitLabel={t.splitBlockBtn}
             onToggleCollapse={handleToggleCollapse}
             onBlockChange={onBlockChange}
             onReorderBlocks={onReorderBlocks}
+            onSplitBlock={onSplitBlock}
             onLocateLine={onLocateLine}
           />
         ) : (
@@ -229,6 +295,9 @@ export function EditorPane({
             fileKind={fileData.kind}
             readOnly={Boolean(fileLevelLock)}
             showLineNumbers
+            spellcheck={spellcheck}
+            language={language}
+            extraLabels={documentLabels}
             onChange={onRawChange}
             onCursorLineChange={setCursorLine}
           />

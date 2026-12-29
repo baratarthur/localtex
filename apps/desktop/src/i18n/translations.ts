@@ -20,7 +20,12 @@ export interface Translations {
   blocksMode: string;
   expandAll: string;
   collapseAll: string;
+  splitBlockBtn: string;
   locateInPdf: string;
+  focusModeBtn: string;
+  exitFocusModeBtn: string;
+  autoCompileBtn: string;
+  spellcheckLabel: string;
   pdfPreview: string;
   pdfPageBadge: (page: number) => string;
   logsBtn: string;
@@ -30,6 +35,28 @@ export interface Translations {
   noLogsYet: string;
   welcomeTitle: string;
   welcomeHint: string;
+  welcomeSubtitle: string;
+  newProjectBtn: string;
+  openFolderBtn: string;
+  cloneRepoBtn: string;
+  welcomeShortcutsTitle: string;
+  welcomeTips: Array<{ title: string; desc: string }>;
+  newProjectTitle: string;
+  projectNameLabel: string;
+  projectNamePlaceholder: string;
+  parentFolderLabel: string;
+  chooseFolderBtn: string;
+  templateLabel: string;
+  templateBlank: string;
+  templateIeee: string;
+  templateAcm: string;
+  templateSbc: string;
+  templateFromFile: string;
+  templateFileLabel: string;
+  chooseTemplateFileBtn: string;
+  createProjectBtn: string;
+  creatingProjectBtn: string;
+  cancelBtn: string;
   noProjectOpen: string;
   compileHint: string;
   preferencesTitle: string;
@@ -46,6 +73,15 @@ export interface Translations {
   gitNoRepoTitle: string;
   gitNoRepoHint: string;
   gitInitMain: string;
+  gitConnectRemoteTitle: string;
+  gitConnectRemoteHint: string;
+  gitRemoteUrlPlaceholder: string;
+  gitConnectBtn: string;
+  gitIdentityTitle: string;
+  gitUserNamePlaceholder: string;
+  gitUserEmailPlaceholder: string;
+  gitSaveIdentityBtn: string;
+  gitIdentitySaved: string;
   gitBranch: string;
   gitNewBranch: string;
   gitRefreshTitle: string;
@@ -93,7 +129,12 @@ const PT_BR: Translations = {
   blocksMode: "Modo Blocos",
   expandAll: "Expandir todos",
   collapseAll: "Retrair todos",
+  splitBlockBtn: "Dividir em parágrafos",
   locateInPdf: "Localizar no PDF",
+  focusModeBtn: "Modo Foco (F11)",
+  exitFocusModeBtn: "Sair do Foco (F11 / Esc)",
+  autoCompileBtn: "Auto-compilar (2,5s)",
+  spellcheckLabel: "Corretor ortográfico nativo",
   pdfPreview: "Preview PDF",
   pdfPageBadge: (page) => `Pág. ${page}`,
   logsBtn: "Logs",
@@ -103,6 +144,33 @@ const PT_BR: Translations = {
   noLogsYet: "Nenhum log de compilação disponível ainda.",
   welcomeTitle: "Bem-vindo ao LocalTeX",
   welcomeHint: "Use o menu Arquivo → Abrir Pasta ou Clonar do GitHub para começar.",
+  welcomeSubtitle: "Editor LaTeX local com Tectonic e Biber embutidos, Git integrado e servidor MCP para agentes de IA.",
+  newProjectBtn: "Novo Projeto",
+  openFolderBtn: "Abrir Pasta",
+  cloneRepoBtn: "Clonar do GitHub",
+  welcomeShortcutsTitle: "O que você pode fazer aqui",
+  welcomeTips: [
+    { title: "Ctrl + S", desc: "Salva o arquivo atual e compila o PDF automaticamente." },
+    { title: "Modo Foco (F11)", desc: "Tela cheia, recolhe a barra lateral com animação e ativa auto-compilação com debounce." },
+    { title: "Blocos & Autocomplete (\\)", desc: "Divida parágrafos com linha em branco e digite \\ para completar comandos LaTeX." },
+    { title: "Localizar no PDF & MCP", desc: "Use ⌖ nos blocos para ir à página no PDF ou conecte agentes de IA em localhost:43120." },
+  ],
+  newProjectTitle: "Criar Novo Projeto LaTeX",
+  projectNameLabel: "Nome do projeto (pasta)",
+  projectNamePlaceholder: "ex.: meu-artigo-2026",
+  parentFolderLabel: "Pasta onde criar",
+  chooseFolderBtn: "Escolher pasta...",
+  templateLabel: "Modelo (Template)",
+  templateBlank: "Em branco (Artigo simples)",
+  templateIeee: "Conferência IEEE (IEEEtran)",
+  templateAcm: "Conferência ACM (acmart / sigconf)",
+  templateSbc: "Conferência SBC (sbc-template offline)",
+  templateFromFile: "A partir de arquivo (.tex ou .zip)",
+  templateFileLabel: "Arquivo de modelo (.tex ou .zip)",
+  chooseTemplateFileBtn: "Escolher arquivo...",
+  createProjectBtn: "Criar Projeto",
+  creatingProjectBtn: "Criando...",
+  cancelBtn: "Cancelar",
   noProjectOpen: "Nenhum projeto aberto.",
   compileHint: "Clique em Compilar para gerar e visualizar o PDF.",
   preferencesTitle: "Preferências",
@@ -117,8 +185,17 @@ const PT_BR: Translations = {
   gitLoading: "Carregando status Git...",
   gitNoRepoTitle: "Pasta sem repositório Git",
   gitNoRepoHint:
-    "Esta pasta ainda não é um repositório Git. Inicialize na branch main ou use Arquivo → Clonar do GitHub.",
+    "Esta pasta ainda não é um repositório Git. Inicialize na branch main ou conecte diretamente a um repositório remoto.",
   gitInitMain: "Inicializar Git (main)",
+  gitConnectRemoteTitle: "Conectar a um repositório remoto",
+  gitConnectRemoteHint: "Cole a URL do repositório (ideal para repos recém-criados no GitHub):",
+  gitRemoteUrlPlaceholder: "https://github.com/usuario/repo.git",
+  gitConnectBtn: "Conectar",
+  gitIdentityTitle: "Identidade Git deste projeto",
+  gitUserNamePlaceholder: "Seu nome (user.name)",
+  gitUserEmailPlaceholder: "seu@email.com (user.email)",
+  gitSaveIdentityBtn: "Salvar identidade",
+  gitIdentitySaved: "Identidade Git local salva!",
   gitBranch: "Branch",
   gitNewBranch: "+ Branch",
   gitRefreshTitle: "Atualizar status Git",
@@ -146,7 +223,10 @@ const PT_BR: Translations = {
   aboutShortcuts: [
     { key: "Ctrl + S", desc: "Salva o arquivo atual e compila o PDF automaticamente." },
     { key: "Ctrl + F", desc: "Busca texto dentro do editor ativo." },
-    { key: "Ctrl + ,", desc: "Abre as Preferências (tema e idioma)." },
+    { key: "Ctrl + ,", desc: "Abre as Preferências (tema, idioma e corretor ortográfico)." },
+    { key: "F11", desc: "Ativa/desativa o Modo Foco (tela cheia, barra lateral recolhida e toggle de auto-compilação com debounce)." },
+    { key: "Ctrl + Z / Ctrl + Y", desc: "Desfaz e refaz edições de texto e reorganização de blocos." },
+    { key: "\\ (Autocomplete)", desc: "Digite \\ em arquivos .tex para completar comandos, ambientes e \\ref{}." },
     {
       key: "Drag & Drop (arquivos)",
       desc: "Arraste arquivos (.tex, .bib, .sty, imagens) ou pastas inteiras para dentro da janela para importar.",
@@ -189,7 +269,12 @@ const EN: Translations = {
   blocksMode: "Blocks Mode",
   expandAll: "Expand all",
   collapseAll: "Collapse all",
+  splitBlockBtn: "Split into paragraphs",
   locateInPdf: "Locate in PDF",
+  focusModeBtn: "Focus Mode (F11)",
+  exitFocusModeBtn: "Exit Focus (F11 / Esc)",
+  autoCompileBtn: "Auto-compile (2.5s)",
+  spellcheckLabel: "Native spellcheck",
   pdfPreview: "PDF Preview",
   pdfPageBadge: (page) => `Page ${page}`,
   logsBtn: "Logs",
@@ -199,6 +284,33 @@ const EN: Translations = {
   noLogsYet: "No compilation logs available yet.",
   welcomeTitle: "Welcome to LocalTeX",
   welcomeHint: "Use File → Open Folder or Clone from GitHub to get started.",
+  welcomeSubtitle: "Local-first LaTeX editor with bundled Tectonic & Biber, built-in Git, and an MCP server for AI agents.",
+  newProjectBtn: "New Project",
+  openFolderBtn: "Open Folder",
+  cloneRepoBtn: "Clone from GitHub",
+  welcomeShortcutsTitle: "What you can do here",
+  welcomeTips: [
+    { title: "Ctrl + S", desc: "Saves the current file and compiles the PDF automatically." },
+    { title: "Focus Mode (F11)", desc: "Fullscreen, smoothly hides the sidebar, and enables debounced auto-compile." },
+    { title: "Blocks & Autocomplete (\\)", desc: "Split paragraphs on blank lines and type \\ to autocomplete LaTeX commands." },
+    { title: "Locate in PDF & MCP", desc: "Click ⌖ on blocks to jump to the PDF page or connect AI agents at localhost:43120." },
+  ],
+  newProjectTitle: "Create New LaTeX Project",
+  projectNameLabel: "Project name (folder)",
+  projectNamePlaceholder: "e.g. my-paper-2026",
+  parentFolderLabel: "Parent folder",
+  chooseFolderBtn: "Choose folder...",
+  templateLabel: "Template",
+  templateBlank: "Blank (Simple article)",
+  templateIeee: "IEEE Conference (IEEEtran)",
+  templateAcm: "ACM Conference (acmart / sigconf)",
+  templateSbc: "SBC Conference (offline sbc-template)",
+  templateFromFile: "From file (.tex or .zip)",
+  templateFileLabel: "Template file (.tex or .zip)",
+  chooseTemplateFileBtn: "Choose file...",
+  createProjectBtn: "Create Project",
+  creatingProjectBtn: "Creating...",
+  cancelBtn: "Cancel",
   noProjectOpen: "No project open.",
   compileHint: "Click Compile to build and preview the PDF.",
   preferencesTitle: "Preferences",
@@ -213,8 +325,17 @@ const EN: Translations = {
   gitLoading: "Loading Git status...",
   gitNoRepoTitle: "Folder is not a Git repository",
   gitNoRepoHint:
-    "This folder is not a Git repository yet. Initialize on branch main or use File → Clone from GitHub.",
+    "This folder is not a Git repository yet. Initialize on branch main or connect directly to a remote URL.",
   gitInitMain: "Initialize Git (main)",
+  gitConnectRemoteTitle: "Connect to a remote repository",
+  gitConnectRemoteHint: "Paste the repository URL (ideal for newly created GitHub repos):",
+  gitRemoteUrlPlaceholder: "https://github.com/user/repo.git",
+  gitConnectBtn: "Connect",
+  gitIdentityTitle: "Git identity for this project",
+  gitUserNamePlaceholder: "Your name (user.name)",
+  gitUserEmailPlaceholder: "you@example.com (user.email)",
+  gitSaveIdentityBtn: "Save identity",
+  gitIdentitySaved: "Local Git identity saved!",
   gitBranch: "Branch",
   gitNewBranch: "+ Branch",
   gitRefreshTitle: "Refresh Git status",
@@ -242,7 +363,10 @@ const EN: Translations = {
   aboutShortcuts: [
     { key: "Ctrl + S", desc: "Saves the current file and automatically compiles the PDF." },
     { key: "Ctrl + F", desc: "Searches text inside the active editor." },
-    { key: "Ctrl + ,", desc: "Opens Preferences (theme and language)." },
+    { key: "Ctrl + ,", desc: "Opens Preferences (theme, language, and spellcheck)." },
+    { key: "F11", desc: "Toggles Focus Mode (fullscreen, collapsed sidebar, and debounced auto-compile toggle)." },
+    { key: "Ctrl + Z / Ctrl + Y", desc: "Undoes and redoes text edits and block actions." },
+    { key: "\\ (Autocomplete)", desc: "Type \\ in .tex files to autocomplete LaTeX commands, environments, and \\ref{}." },
     {
       key: "Drag & Drop (files)",
       desc: "Drag files (.tex, .bib, .sty, images) or entire folders into the window to import them.",
@@ -285,7 +409,12 @@ const ES: Translations = {
   blocksMode: "Modo Bloques",
   expandAll: "Expandir todo",
   collapseAll: "Contraer todo",
+  splitBlockBtn: "Dividir en párrafos",
   locateInPdf: "Ubicar en PDF",
+  focusModeBtn: "Modo Enfoque (F11)",
+  exitFocusModeBtn: "Salir de Enfoque (F11 / Esc)",
+  autoCompileBtn: "Auto-compilar (2,5s)",
+  spellcheckLabel: "Corrector ortográfico nativo",
   pdfPreview: "Vista previa PDF",
   pdfPageBadge: (page) => `Pág. ${page}`,
   logsBtn: "Logs",
@@ -295,6 +424,33 @@ const ES: Translations = {
   noLogsYet: "Aún no hay logs de compilación disponibles.",
   welcomeTitle: "Bienvenido a LocalTeX",
   welcomeHint: "Usa Archivo → Abrir Carpeta o Clonar desde GitHub para empezar.",
+  welcomeSubtitle: "Editor LaTeX local con Tectonic y Biber incluidos, Git integrado y servidor MCP para agentes de IA.",
+  newProjectBtn: "Nuevo Proyecto",
+  openFolderBtn: "Abrir Carpeta",
+  cloneRepoBtn: "Clonar desde GitHub",
+  welcomeShortcutsTitle: "Qué puedes hacer aquí",
+  welcomeTips: [
+    { title: "Ctrl + S", desc: "Guarda el archivo actual y compila el PDF automáticamente." },
+    { title: "Modo Enfoque (F11)", desc: "Pantalla completa, oculta la barra lateral y activa auto-compilación con debounce." },
+    { title: "Bloques y Autocompletado (\\)", desc: "Divide párrafos con líneas en blanco y escribe \\ para completar comandos LaTeX." },
+    { title: "Ubicar en PDF y MCP", desc: "Usa ⌖ en bloques para ir a la página en el PDF o conecta agentes en localhost:43120." },
+  ],
+  newProjectTitle: "Crear Nuevo Proyecto LaTeX",
+  projectNameLabel: "Nombre del proyecto (carpeta)",
+  projectNamePlaceholder: "ej.: mi-articulo-2026",
+  parentFolderLabel: "Carpeta de destino",
+  chooseFolderBtn: "Elegir carpeta...",
+  templateLabel: "Plantilla (Template)",
+  templateBlank: "En blanco (Artículo simple)",
+  templateIeee: "Conferencia IEEE (IEEEtran)",
+  templateAcm: "Conferencia ACM (acmart / sigconf)",
+  templateSbc: "Conferencia SBC (sbc-template offline)",
+  templateFromFile: "Desde archivo (.tex o .zip)",
+  templateFileLabel: "Archivo de plantilla (.tex o .zip)",
+  chooseTemplateFileBtn: "Elegir archivo...",
+  createProjectBtn: "Crear Proyecto",
+  creatingProjectBtn: "Creando...",
+  cancelBtn: "Cancelar",
   noProjectOpen: "Ningún proyecto abierto.",
   compileHint: "Haz clic en Compilar para generar y ver el PDF.",
   preferencesTitle: "Preferencias",
@@ -309,8 +465,17 @@ const ES: Translations = {
   gitLoading: "Cargando estado de Git...",
   gitNoRepoTitle: "Carpeta sin repositorio Git",
   gitNoRepoHint:
-    "Esta carpeta aún no es un repositorio Git. Inicialízala en la rama main o usa Archivo → Clonar desde GitHub.",
+    "Esta carpeta aún no es un repositorio Git. Inicialízala en la rama main o conéctala directamente a una URL remota.",
   gitInitMain: "Inicializar Git (main)",
+  gitConnectRemoteTitle: "Conectar a un repositorio remoto",
+  gitConnectRemoteHint: "Pega la URL del repositorio (ideal para repos recién creados en GitHub):",
+  gitRemoteUrlPlaceholder: "https://github.com/usuario/repo.git",
+  gitConnectBtn: "Conectar",
+  gitIdentityTitle: "Identidad Git de este proyecto",
+  gitUserNamePlaceholder: "Tu nombre (user.name)",
+  gitUserEmailPlaceholder: "tu@correo.com (user.email)",
+  gitSaveIdentityBtn: "Guardar identidad",
+  gitIdentitySaved: "¡Identidad Git local guardada!",
   gitBranch: "Rama",
   gitNewBranch: "+ Rama",
   gitRefreshTitle: "Actualizar estado de Git",
@@ -338,7 +503,10 @@ const ES: Translations = {
   aboutShortcuts: [
     { key: "Ctrl + S", desc: "Guarda el archivo actual y compila el PDF automáticamente." },
     { key: "Ctrl + F", desc: "Busca texto dentro del editor activo." },
-    { key: "Ctrl + ,", desc: "Abre Preferencias (tema e idioma)." },
+    { key: "Ctrl + ,", desc: "Abre Preferencias (tema, idioma y corrector ortográfico)." },
+    { key: "F11", desc: "Activa/desactiva el Modo Enfoque (pantalla completa, barra lateral oculta y toggle de auto-compilación)." },
+    { key: "Ctrl + Z / Ctrl + Y", desc: "Deshace y rehace ediciones de texto y bloques." },
+    { key: "\\ (Autocompletado)", desc: "Escribe \\ en archivos .tex para completar comandos, entornos y \\ref{}." },
     {
       key: "Drag & Drop (archivos)",
       desc: "Arrastra archivos (.tex, .bib, .sty, imágenes) o carpetas enteras a la ventana para importar.",

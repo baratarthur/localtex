@@ -7,10 +7,15 @@ interface BlockEditorProps {
   lockedBlockOwners: Map<string, string>;
   collapsedIds: Set<string>;
   hasPdf: boolean;
+  spellcheck: boolean;
+  language: string;
+  extraLabels: string[];
   locateLabel: string;
+  splitLabel: string;
   onToggleCollapse: (blockId: string) => void;
   onBlockChange: (blockId: string, nextContent: string) => void;
   onReorderBlocks: (fromIndex: number, toIndex: number) => void;
+  onSplitBlock: (blockId: string) => void;
   onLocateLine: (line: number) => void;
 }
 
@@ -29,10 +34,15 @@ export function BlockEditor({
   lockedBlockOwners,
   collapsedIds,
   hasPdf,
+  spellcheck,
+  language,
+  extraLabels,
   locateLabel,
+  splitLabel,
   onToggleCollapse,
   onBlockChange,
   onReorderBlocks,
+  onSplitBlock,
   onLocateLine,
 }: BlockEditorProps) {
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
@@ -183,6 +193,19 @@ export function BlockEditor({
 
                 <div className="block-header-actions">
                   {lockedBy && <span className="lock-badge">Bloqueado por {lockedBy}</span>}
+                  {!isPreamble &&
+                    !isLocked &&
+                    block.kind.type === "paragraph" &&
+                    /\n\s*\n/.test(block.content.trim()) && (
+                      <button
+                        type="button"
+                        className="btn btn-sm block-split-btn"
+                        title={splitLabel}
+                        onClick={() => onSplitBlock(block.id)}
+                      >
+                        ✂ {splitLabel}
+                      </button>
+                    )}
                   {!isPreamble && (
                     <button
                       type="button"
@@ -229,6 +252,9 @@ export function BlockEditor({
                   fileKind="tex"
                   readOnly={isLocked}
                   autoHeight
+                  spellcheck={spellcheck}
+                  language={language}
+                  extraLabels={extraLabels}
                   onChange={(next) => onBlockChange(block.id, next)}
                 />
               )}

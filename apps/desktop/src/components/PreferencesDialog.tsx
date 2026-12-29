@@ -71,6 +71,17 @@ export function PreferencesDialog({
             </select>
           </label>
 
+          <label className="dialog-checkbox-row">
+            <input
+              type="checkbox"
+              checked={preferences.spellcheck}
+              onChange={(e) =>
+                onChange({ ...preferences, spellcheck: e.target.checked })
+              }
+            />
+            <span>{t.spellcheckLabel}</span>
+          </label>
+
           <div className="conflict-actions">
             <button type="button" className="btn btn-primary" onClick={onClose}>
               {t.close}

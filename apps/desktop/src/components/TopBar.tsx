@@ -9,12 +9,16 @@ interface TopBarProps {
   dirty: boolean;
   fileLocked: boolean;
   compiling: boolean;
+  focusMode: boolean;
+  autoCompileEnabled: boolean;
   mcpUrl: string;
   t: Translations;
   onChangeCompiler: (compiler: CompilerKind) => void;
   onDiscard: () => void;
   onSave: () => void;
   onCompile: () => void;
+  onToggleFocusMode: () => void;
+  onToggleAutoCompile: () => void;
 }
 
 export function TopBar({
@@ -24,12 +28,16 @@ export function TopBar({
   dirty,
   fileLocked,
   compiling,
+  focusMode,
+  autoCompileEnabled,
   mcpUrl,
   t,
   onChangeCompiler,
   onDiscard,
   onSave,
   onCompile,
+  onToggleFocusMode,
+  onToggleAutoCompile,
 }: TopBarProps) {
   const [copiedMcp, setCopiedMcp] = useState(false);
 
@@ -110,14 +118,65 @@ export function TopBar({
           {compiling ? t.compiling : t.compile}
         </button>
 
+        {focusMode && (
+          <button
+            type="button"
+            className={`btn btn-sm ${autoCompileEnabled ? "btn-primary" : ""}`}
+            aria-pressed={autoCompileEnabled}
+            title={t.autoCompileBtn}
+            onClick={onToggleAutoCompile}
+          >
+            ⚡ {t.autoCompileBtn}
+          </button>
+        )}
+
         <button
-          className="mcp-pill"
-          title={t.mcpTitle}
-          onClick={() => void handleCopyMcp()}
+          type="button"
+          className={`btn btn-icon ${focusMode ? "btn-primary" : ""}`}
+          aria-pressed={focusMode}
+          title={focusMode ? t.exitFocusModeBtn : t.focusModeBtn}
+          aria-label={focusMode ? t.exitFocusModeBtn : t.focusModeBtn}
+          onClick={onToggleFocusMode}
         >
-          <span className="mcp-pill-dot" />
-          {copiedMcp ? t.mcpCopied : mcpUrl}
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            {focusMode ? (
+              <>
+                <polyline points="4 14 10 14 10 20" />
+                <polyline points="20 10 14 10 14 4" />
+                <line x1="14" y1="10" x2="21" y2="3" />
+                <line x1="3" y1="21" x2="10" y2="14" />
+              </>
+            ) : (
+              <>
+                <polyline points="15 3 21 3 21 9" />
+                <polyline points="9 21 3 21 3 15" />
+                <line x1="21" y1="3" x2="14" y2="10" />
+                <line x1="3" y1="21" x2="10" y2="14" />
+              </>
+            )}
+          </svg>
         </button>
+
+        {!focusMode && (
+          <button
+            className="mcp-pill"
+            title={t.mcpTitle}
+            onClick={() => void handleCopyMcp()}
+          >
+            <span className="mcp-pill-dot" />
+            {copiedMcp ? t.mcpCopied : mcpUrl}
+          </button>
+        )}
       </div>
     </header>
   );

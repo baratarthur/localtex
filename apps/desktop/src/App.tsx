@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   compileProject,
   createProjectFile,
   createProjectFolder,
+  createProjectFromTemplate,
   deleteProjectEntry,
   executeImportItem,
   getActiveLocks,
@@ -36,6 +38,7 @@ import { DeleteDialog } from "./components/DeleteDialog";
 import { DropOverlay } from "./components/DropOverlay";
 import { EditorPane, type EditorMode } from "./components/EditorPane";
 import { FileSidebar } from "./components/FileSidebar";
+import { NewProjectDialog } from "./components/NewProjectDialog";
 import { PreferencesDialog } from "./components/PreferencesDialog";
 import { PreviewPane } from "./components/PreviewPane";
 import { TopBar } from "./components/TopBar";
@@ -50,6 +53,7 @@ import type {
   ProjectEntryNode,
   ProjectFilePayload,
   ProjectSummary,
+  ProjectTemplate,
   UserPreferences,
 } from "./types";
 import { isImagePath } from "./utils/fileTypes";
@@ -82,12 +86,18 @@ export default function App() {
   const [cloneOpen, setCloneOpen] = useState(false);
   const [cloning, setCloning] = useState(false);
   const [cloneError, setCloneError] = useState<string | null>(null);
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [newProjectError, setNewProjectError] = useState<string | null>(null);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [preferences, setPreferences] = useState<UserPreferences>({
     theme: "system",
     language: "pt-BR",
+    spellcheck: true,
   });
+  const [focusMode, setFocusMode] = useState(false);
+  const [autoCompileEnabled, setAutoCompileEnabled] = useState(true);
   const [externalCreateTrigger, setExternalCreateTrigger] = useState<{
     kind: "file" | "folder";
     seq: number;
@@ -103,6 +113,16 @@ export default function App() {
   const scrollTopRef = useRef<number | null>(null);
   const saveViewTimerRef = useRef<number | null>(null);
   const lastCompiledMainTexRef = useRef<string | null>(null);
+  const sidebarBeforeFocusRef = useRef(true);
+  const compilingRef = useRef(false);
+  const queuedCompileRef = useRef(false);
+  const draftContentRef = useRef(draftContent);
+  const dirtyRef = useRef(dirty);
+  const blockUndoStackRef = useRef<ProjectFilePayload["blocks"][]>([]);
+  const blockRedoStackRef = useRef<ProjectFilePayload["blocks"][]>([]);
+
+  draftContentRef.current = draftContent;
+  dirtyRef.current = dirty;
 
   const t = useMemo(() => getTranslations(preferences.language), [preferences.language]);
   const conflictResolverRef = useRef<
@@ -149,7 +169,10 @@ export default function App() {
     });
     void listProjects().then((list) => {
       setProjects(list);
-      if (list.length > 0) {
+      const isEmptyWindow =
+        typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("empty") === "1";
+      if (list.length > 0 && !isEmptyWindow) {
         setActiveProjectId(list[0].id);
         setCompiler(list[0].compiler);
       }
@@ -631,13 +654,17 @@ export default function App() {
     await runImportFlow(selected);
   }
 
-  async function handleSave(contentToSave = draftContent) {
+  async function handleSave(contentToSave = draftContentRef.current, preserveBlocks = false) {
     if (!activeProjectId || !activeFilePath || isImagePath(activeFilePath)) return;
     try {
       const updated = await saveProjectFile(activeProjectId, activeFilePath, contentToSave);
-      setFileData(updated);
-      setDraftContent(updated.raw_content);
-      setDirty(false);
+      if (!preserveBlocks) {
+        setFileData(updated);
+        setDraftContent(updated.raw_content);
+      }
+      if (draftContentRef.current === contentToSave) {
+        setDirty(false);
+      }
       setStatusMsg(`Salvo: ${updated.path}`);
     } catch (err) {
       setStatusMsg(`Erro ao salvar: ${String(err)}`);
@@ -667,10 +694,54 @@ export default function App() {
       return;
     }
 
+    blockUndoStackRef.current.push(fileData.blocks);
+    blockRedoStackRef.current = [];
+
     const nextBlocks = [...fileData.blocks];
     const [moved] = nextBlocks.splice(fromIndex, 1);
     nextBlocks.splice(toIndex, 0, moved);
 
+    const merged = nextBlocks.map((b) => b.content).join("\n\n");
+    setFileData({ ...fileData, blocks: nextBlocks, raw_content: merged });
+    setDraftContent(merged);
+    setDirty(true);
+  }
+
+  function handleSplitBlock(blockId: string) {
+    if (!fileData) return;
+    const idx = fileData.blocks.findIndex((b) => b.id === blockId);
+    if (idx === -1) return;
+    const target = fileData.blocks[idx];
+    const parts = target.content
+      .split(/\n\s*\n+/)
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0);
+    if (parts.length < 2) return;
+
+    blockUndoStackRef.current.push(fileData.blocks);
+    blockRedoStackRef.current = [];
+
+    const now = Date.now();
+    let cursorLine = target.start_line;
+    const replacement = parts.map((part, i) => {
+      const lineCount = part.split("\n").length;
+      const start = cursorLine;
+      const end = start + lineCount - 1;
+      cursorLine = end + 2;
+      return {
+        id: i === 0 ? target.id : `blk_split_${now}_${i}`,
+        kind: { type: "paragraph" as const },
+        start_line: start,
+        end_line: end,
+        content: part,
+      };
+    });
+
+    const nextBlocks = [
+      ...fileData.blocks.slice(0, idx),
+      ...replacement,
+      ...fileData.blocks.slice(idx + 1),
+    ];
     const merged = nextBlocks.map((b) => b.content).join("\n\n");
     setFileData({ ...fileData, blocks: nextBlocks, raw_content: merged });
     setDraftContent(merged);
@@ -690,9 +761,46 @@ export default function App() {
     }
   }
 
-  // Atalhos globais: Ctrl+S (salva e compila) e Ctrl+, (abre Preferências)
+  async function toggleFocusMode(forceNext?: boolean) {
+    const next = typeof forceNext === "boolean" ? forceNext : !focusMode;
+    setFocusMode(next);
+    if (next) {
+      sidebarBeforeFocusRef.current = sidebarOpen;
+      setSidebarOpen(false);
+    } else {
+      setSidebarOpen(sidebarBeforeFocusRef.current);
+    }
+    if (isTauriRuntime()) {
+      try {
+        await getCurrentWindow().setFullscreen(next);
+      } catch {
+        // ignora se o ambiente não suportar fullscreen
+      }
+    }
+  }
+
+  // Atalhos globais: F11 (Modo Foco), Esc (sai do Foco), Ctrl+S (salva e compila), Ctrl+, (Preferências), Ctrl+Z/Y estrutural
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "F11") {
+        e.preventDefault();
+        void toggleFocusMode();
+        return;
+      }
+      if (
+        e.key === "Escape" &&
+        focusMode &&
+        !prefsOpen &&
+        !aboutOpen &&
+        !cloneOpen &&
+        !newProjectOpen &&
+        !deleteTarget &&
+        !conflictFilePath
+      ) {
+        e.preventDefault();
+        void toggleFocusMode(false);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key === ",") {
         e.preventDefault();
         setPrefsOpen(true);
@@ -700,21 +808,77 @@ export default function App() {
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        if (!activeProjectId || compiling) return;
+        if (!activeProjectId) return;
+        if (compilingRef.current) {
+          queuedCompileRef.current = true;
+          return;
+        }
         void (async () => {
-          if (dirty && !fileLevelLock) {
-            await handleSave();
+          if (dirtyRef.current && !fileLevelLock) {
+            await handleSave(draftContentRef.current, true);
           }
-          await handleCompile();
+          await handleCompile(true);
         })();
+        return;
+      }
+
+      // Undo/Redo estrutural de blocos (reordenação/divisão) quando o foco não está num campo de texto
+      const activeEl = document.activeElement as HTMLElement | null;
+      const inEditable = Boolean(
+        activeEl?.closest(".cm-content") ||
+          activeEl?.tagName === "INPUT" ||
+          activeEl?.tagName === "TEXTAREA"
+      );
+      if (!inEditable && editorMode === "blocks" && fileData) {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+          const prev = blockUndoStackRef.current.pop();
+          if (prev) {
+            e.preventDefault();
+            blockRedoStackRef.current.push(fileData.blocks);
+            const merged = prev.map((b) => b.content).join("\n\n");
+            setFileData({ ...fileData, blocks: prev, raw_content: merged });
+            setDraftContent(merged);
+            setDirty(true);
+          }
+        } else if (
+          (e.ctrlKey || e.metaKey) &&
+          (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))
+        ) {
+          const next = blockRedoStackRef.current.pop();
+          if (next) {
+            e.preventDefault();
+            blockUndoStackRef.current.push(fileData.blocks);
+            const merged = next.map((b) => b.content).join("\n\n");
+            setFileData({ ...fileData, blocks: next, raw_content: merged });
+            setDraftContent(merged);
+            setDirty(true);
+          }
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
+  // Auto-compilação com debounce de 2,5s dentro do Modo Foco (fila coalescente: mantém só a última alteração)
+  useEffect(() => {
+    if (!focusMode || !autoCompileEnabled || !dirty || !activeProjectId || fileLevelLock) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (compilingRef.current) {
+        queuedCompileRef.current = true;
+      } else {
+        void handleCompile(true);
+      }
+    }, 2500);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusMode, autoCompileEnabled, dirty, draftContent, activeProjectId, fileLevelLock]);
+
   // Listener dos itens do menu nativo do SO (Arquivo / Preferências)
   const menuHandlersRef = useRef({
+    newProject: () => {},
     openFolder: () => {},
     openClone: () => {},
     newFile: () => {},
@@ -727,6 +891,10 @@ export default function App() {
   });
 
   menuHandlersRef.current = {
+    newProject: () => {
+      setNewProjectError(null);
+      setNewProjectOpen(true);
+    },
     openFolder: () => void handleOpenFolder(),
     openClone: () => {
       setCloneError(null);
@@ -764,6 +932,9 @@ export default function App() {
     void listen<string>("menu-action", (event) => {
       const h = menuHandlersRef.current;
       switch (event.payload) {
+        case "menu_new_project":
+          h.newProject();
+          break;
         case "menu_open_folder":
           h.openFolder();
           break;
@@ -814,10 +985,15 @@ export default function App() {
     }
   }
 
-  async function handleCompile() {
+  async function handleCompile(preserveBlocksOnSave = false) {
     if (!activeProjectId) return;
-    if (dirty) {
-      await handleSave();
+    if (compilingRef.current) {
+      queuedCompileRef.current = true;
+      return;
+    }
+
+    if (dirtyRef.current && !fileLevelLock) {
+      await handleSave(draftContentRef.current, preserveBlocksOnSave);
     }
     const targetTex =
       (activeFilePath?.endsWith(".tex") ? activeFilePath : null) ??
@@ -829,6 +1005,7 @@ export default function App() {
       return;
     }
 
+    compilingRef.current = true;
     setCompiling(true);
     setStatusMsg(`Compilando ${targetTex} com ${compiler}...`);
     try {
@@ -844,7 +1021,12 @@ export default function App() {
     } catch (err) {
       setStatusMsg(`Erro ao compilar: ${String(err)}`);
     } finally {
+      compilingRef.current = false;
       setCompiling(false);
+      if (queuedCompileRef.current) {
+        queuedCompileRef.current = false;
+        void handleCompile(true);
+      }
     }
   }
 
@@ -866,6 +1048,35 @@ export default function App() {
       }
     } catch (err) {
       setStatusMsg(`Erro ao localizar no PDF: ${String(err)}`);
+    }
+  }
+
+  async function handleCreateNewProject(params: {
+    parentDir: string;
+    projectName: string;
+    template: ProjectTemplate;
+    sourceFile: string | null;
+  }) {
+    setCreatingProject(true);
+    setNewProjectError(null);
+    try {
+      const summary = await createProjectFromTemplate(
+        params.parentDir,
+        params.projectName,
+        params.template,
+        params.sourceFile
+      );
+      setProjects((prev) => [summary, ...prev.filter((p) => p.id !== summary.id)]);
+      setActiveProjectId(summary.id);
+      setCompiler(summary.compiler);
+      setActiveFilePath(null);
+      setCompileResult(null);
+      setNewProjectOpen(false);
+      setStatusMsg(`Projeto criado: ${summary.root}`);
+    } catch (err) {
+      setNewProjectError(String(err));
+    } finally {
+      setCreatingProject(false);
     }
   }
 
@@ -894,7 +1105,11 @@ export default function App() {
   );
 
   return (
-    <div className={`app-shell ${isResizing ? "is-resizing" : ""}`}>
+    <div
+      className={`app-shell ${isResizing ? "is-resizing" : ""} ${
+        focusMode ? "is-focus-mode" : ""
+      }`}
+    >
       <TopBar
         activeProjectName={activeProjectName}
         hasProject={Boolean(activeProjectId)}
@@ -902,12 +1117,16 @@ export default function App() {
         dirty={dirty}
         fileLocked={Boolean(fileLevelLock)}
         compiling={compiling}
+        focusMode={focusMode}
+        autoCompileEnabled={autoCompileEnabled}
         mcpUrl={mcpUrl}
         t={t}
         onChangeCompiler={(next) => void handleCompilerChange(next)}
         onDiscard={() => void handleDiscard()}
         onSave={() => void handleSave()}
         onCompile={() => void handleCompile()}
+        onToggleFocusMode={() => void toggleFocusMode()}
+        onToggleAutoCompile={() => setAutoCompileEnabled((prev) => !prev)}
       />
 
       <main
@@ -956,6 +1175,7 @@ export default function App() {
         )}
 
         <EditorPane
+          hasProject={Boolean(activeProjectId)}
           activeFilePath={activeFilePath}
           dirty={dirty}
           editorMode={editorMode}
@@ -966,11 +1186,23 @@ export default function App() {
           fileLevelLock={fileLevelLock}
           lockedBlockOwners={lockedBlockOwners}
           hasPdf={Boolean(pdfUrl)}
+          spellcheck={preferences.spellcheck}
+          language={preferences.language}
           initialScrollTop={initialScrollTop}
           t={t}
+          onNewProject={() => {
+            setNewProjectError(null);
+            setNewProjectOpen(true);
+          }}
+          onOpenFolder={() => void handleOpenFolder()}
+          onCloneRepo={() => {
+            setCloneError(null);
+            setCloneOpen(true);
+          }}
           onToggleMode={() => setEditorMode(editorMode === "blocks" ? "raw" : "blocks")}
           onBlockChange={handleBlockChange}
           onReorderBlocks={handleReorderBlocks}
+          onSplitBlock={handleSplitBlock}
           onRawChange={handleRawChange}
           onLocateLine={(line) => void handleLocateInPdf(line)}
           onScrollPositionChange={handleEditorScrollPositionChange}
@@ -1006,6 +1238,14 @@ export default function App() {
         target={deleteTarget}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => void handleConfirmDelete()}
+      />
+      <NewProjectDialog
+        open={newProjectOpen}
+        creating={creatingProject}
+        error={newProjectError}
+        t={t}
+        onClose={() => setNewProjectOpen(false)}
+        onCreate={handleCreateNewProject}
       />
       <CloneDialog
         open={cloneOpen}

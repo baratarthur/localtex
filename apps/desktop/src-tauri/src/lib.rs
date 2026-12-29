@@ -12,6 +12,7 @@ use localtex_core::git::{self, GitStatusSummary};
 use localtex_core::locks::LockTarget;
 use localtex_core::project::{ProjectEntryNode, ProjectSummary, Workspace};
 use localtex_core::synctex::{self, SyncTexPosition};
+use localtex_core::templates::{self, ProjectTemplate};
 use localtex_mcp::SharedWorkspace;
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -26,6 +27,8 @@ pub struct UserPreferences {
     pub theme: String,
     #[serde(default = "default_language")]
     pub language: String,
+    #[serde(default = "default_spellcheck")]
+    pub spellcheck: bool,
 }
 
 fn default_theme() -> String {
@@ -36,11 +39,16 @@ fn default_language() -> String {
     "pt-BR".to_string()
 }
 
+fn default_spellcheck() -> bool {
+    true
+}
+
 impl Default for UserPreferences {
     fn default() -> Self {
         Self {
             theme: default_theme(),
             language: default_language(),
+            spellcheck: default_spellcheck(),
         }
     }
 }
@@ -740,6 +748,40 @@ async fn locate_in_pdf(
 }
 
 #[tauri::command]
+async fn create_project_from_template(
+    parent_dir: String,
+    project_name: String,
+    template: ProjectTemplate,
+    source_file: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<ProjectSummary, String> {
+    let parent = PathBuf::from(&parent_dir);
+    let src_path = source_file.map(PathBuf::from);
+    let created_dir = tokio::task::spawn_blocking(move || {
+        templates::create_project_from_template(
+            &parent,
+            &project_name,
+            template,
+            src_path.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| format!("Falha ao criar projeto: {e}"))??;
+
+    let created_str = created_dir.to_string_lossy().into_owned();
+    let summary = {
+        let mut ws = state.workspace.write().await;
+        register_folder_in_workspace(&mut ws, created_dir, CompilerKind::Tectonic)
+    };
+
+    let session_path = state.session_file.read().await.clone();
+    save_session(&session_path, &created_str, summary.compiler);
+    *state.startup_warning.write().await = None;
+
+    Ok(summary)
+}
+
+#[tauri::command]
 async fn git_clone_project(
     url: String,
     dest_parent: String,
@@ -777,6 +819,41 @@ async fn resolve_project_root(project_id: &str, state: &State<'_, AppState>) -> 
 async fn git_init(project_id: String, state: State<'_, AppState>) -> Result<(), String> {
     let root = resolve_project_root(&project_id, &state).await?;
     tokio::task::spawn_blocking(move || git::init_repo(&root))
+        .await
+        .map_err(|e| format!("Falha na thread Git: {e}"))?
+}
+
+#[tauri::command]
+async fn git_connect_remote(
+    project_id: String,
+    remote_url: String,
+    user_name: Option<String>,
+    user_email: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let root = resolve_project_root(&project_id, &state).await?;
+    tokio::task::spawn_blocking(move || {
+        git::init_repo_with_remote(&root, Some(&remote_url))?;
+        let name = user_name.unwrap_or_default();
+        let email = user_email.unwrap_or_default();
+        if !name.trim().is_empty() || !email.trim().is_empty() {
+            git::set_local_identity(&root, &name, &email)?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Falha na thread Git: {e}"))?
+}
+
+#[tauri::command]
+async fn git_set_identity(
+    project_id: String,
+    user_name: String,
+    user_email: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let root = resolve_project_root(&project_id, &state).await?;
+    tokio::task::spawn_blocking(move || git::set_local_identity(&root, &user_name, &user_email))
         .await
         .map_err(|e| format!("Falha na thread Git: {e}"))?
 }
@@ -1022,6 +1099,20 @@ fn build_app_menu(app: &tauri::AppHandle, lang: &str) -> tauri::Result<Menu<taur
         }
     };
 
+    let new_project = MenuItem::with_id(
+        app,
+        "menu_new_project",
+        pick("Novo Projeto...", "New Project...", "Nuevo Proyecto..."),
+        true,
+        Some("CmdOrCtrl+N"),
+    )?;
+    let new_window = MenuItem::with_id(
+        app,
+        "menu_new_window",
+        pick("Nova Janela", "New Window", "Nueva Ventana"),
+        true,
+        Some("CmdOrCtrl+Shift+N"),
+    )?;
     let open_folder = MenuItem::with_id(
         app,
         "menu_open_folder",
@@ -1079,6 +1170,8 @@ fn build_app_menu(app: &tauri::AppHandle, lang: &str) -> tauri::Result<Menu<taur
         pick("Arquivo", "File", "Archivo"),
         true,
         &[
+            &new_project,
+            &new_window,
             &open_folder,
             &clone_github,
             &sep1,
@@ -1170,7 +1263,34 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .on_menu_event(|app, event| {
-            let _ = app.emit("menu-action", event.id().as_ref());
+            let id = event.id().as_ref();
+            if id == "menu_new_window" {
+                let ts = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0);
+                let label = format!("win_{ts}");
+                let _ = tauri::WebviewWindowBuilder::new(
+                    app,
+                    label,
+                    tauri::WebviewUrl::App("index.html?empty=1".into()),
+                )
+                .title("LocalTeX")
+                .inner_size(1360.0, 860.0)
+                .min_inner_size(960.0, 640.0)
+                .build();
+                return;
+            }
+
+            if let Some(win) = app
+                .webview_windows()
+                .values()
+                .find(|w| w.is_focused().unwrap_or(false))
+            {
+                let _ = win.emit("menu-action", id);
+            } else {
+                let _ = app.emit("menu-action", id);
+            }
         })
         .setup(move |app| {
             let ws_for_setup = workspace.clone();
@@ -1255,8 +1375,11 @@ pub fn run() {
             get_project_view_state,
             save_project_view_state,
             locate_in_pdf,
+            create_project_from_template,
             git_clone_project,
             git_init,
+            git_connect_remote,
+            git_set_identity,
             git_status,
             git_checkout_branch,
             git_create_branch,
