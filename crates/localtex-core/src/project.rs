@@ -137,6 +137,15 @@ impl Project {
                 block_to_edit.end_line,
                 new_content);
             fs::write(&sanitized_path.as_path(), &updated_content).map_err(|e| ProjectError::Io(e.to_string()))?;
+            let _ = crate::history::record_change(
+                &self.root,
+                rel_path,
+                &content,
+                &updated_content,
+                owner,
+                true,
+                crate::history::ChangeSource::McpEdit,
+            );
             Ok(parse_blocks(&updated_content))
         } else {
             Err(ProjectError::BlockNotFound(block_id.to_string()))
@@ -390,6 +399,9 @@ fn collect_entries(
             }
             level.push((true, name_str.to_lowercase(), path));
         } else if path.is_file() {
+            if name_str == crate::history::HISTORY_FILE_NAME {
+                continue;
+            }
             level.push((false, name_str.to_lowercase(), path));
         }
     }
@@ -427,6 +439,9 @@ fn collect_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), P
             }
             collect_files(root, &path, out)?;
         } else if path.is_file() {
+            if name_str == crate::history::HISTORY_FILE_NAME {
+                continue;
+            }
             if let Ok(rel) = path.strip_prefix(root) {
                 let normalized = rel.to_string_lossy().replace('\\', "/");
                 out.push(normalized);

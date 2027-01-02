@@ -593,7 +593,17 @@ async fn save_project_file(
         .project
         .resolve_safe_path(&path)
         .map_err(|e| format!("{e:?}"))?;
+    let previous_content = fs::read_to_string(&safe_path).unwrap_or_default();
     fs::write(&safe_path, &content).map_err(|e| e.to_string())?;
+    let _ = localtex_core::history::record_change(
+        entry.project.root(),
+        &path,
+        &previous_content,
+        &content,
+        "user",
+        false,
+        localtex_core::history::ChangeSource::UserSave,
+    );
 
     let lower = path.to_ascii_lowercase();
     let kind = if lower.ends_with(".tex") {
@@ -619,6 +629,22 @@ async fn save_project_file(
         blocks,
         active_locks,
     })
+}
+
+#[tauri::command]
+async fn list_project_history(
+    project_id: String,
+    limit: Option<usize>,
+    state: State<'_, AppState>,
+) -> Result<Vec<localtex_core::history::HistoryEntry>, String> {
+    let root = {
+        let ws = state.workspace.read().await;
+        let entry = ws.get(&project_id).map_err(|e| format!("{e:?}"))?;
+        entry.project.root().to_path_buf()
+    };
+    tokio::task::spawn_blocking(move || localtex_core::history::read_history(&root, limit))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1391,6 +1417,7 @@ pub fn run() {
             read_project_file,
             read_project_image,
             save_project_file,
+            list_project_history,
             get_active_locks,
             set_project_compiler,
             compile_project,

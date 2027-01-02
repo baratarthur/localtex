@@ -19,7 +19,7 @@ pub fn is_ignored_path(rel_path: &Path) -> bool {
     rel_path.components().any(|component| match component {
         Component::Normal(name) => matches!(
             name.to_str(),
-            Some(".git" | "target" | "node_modules" | ".localtex-build")
+            Some(".git" | "target" | "node_modules" | ".localtex-build" | ".localtex-history.jsonl")
         ),
         _ => false,
     })
@@ -161,6 +161,7 @@ mod tests {
     fn ignored_paths_match_build_and_vcs_dirs() {
         assert!(is_ignored_path(Path::new(".git/HEAD")));
         assert!(is_ignored_path(Path::new(".localtex-build/main.aux")));
+        assert!(is_ignored_path(Path::new(".localtex-history.jsonl")));
         assert!(is_ignored_path(Path::new("nested/target/debug/app")));
         assert!(is_ignored_path(Path::new("apps/desktop/node_modules/pkg")));
         assert!(!is_ignored_path(Path::new("chapters/intro.tex")));

@@ -4,6 +4,17 @@ export type ThemeMode = "system" | "light" | "dark" | "eye-fatigue";
 export interface Translations {
   filesTab: string;
   gitTab: string;
+  historyTab: string;
+  historyEmpty: string;
+  historyLoading: string;
+  historyFilterAll: string;
+  historyFilterUser: string;
+  historyFilterAi: string;
+  historyOnlyActiveFile: string;
+  historyAuthorYou: string;
+  historyRefreshTitle: string;
+  historyTruncatedHint: string;
+  historyOpenFileTitle: string;
   newFileTitle: string;
   newFolderTitle: string;
   importImagesTitle: string;
@@ -130,6 +141,17 @@ export interface Translations {
 const PT_BR: Translations = {
   filesTab: "Arquivos",
   gitTab: "Git",
+  historyTab: "Histórico",
+  historyEmpty: "Nenhuma mudança registrada ainda. Salve um arquivo ou edite via MCP.",
+  historyLoading: "Carregando histórico...",
+  historyFilterAll: "Todos",
+  historyFilterUser: "Você",
+  historyFilterAi: "IA",
+  historyOnlyActiveFile: "Só arquivo aberto",
+  historyAuthorYou: "Você",
+  historyRefreshTitle: "Atualizar histórico",
+  historyTruncatedHint: "Diff truncado no limite de 30 linhas.",
+  historyOpenFileTitle: "Abrir arquivo",
   newFileTitle: "Novo arquivo (.tex, .bib, .sty)",
   newFolderTitle: "Nova pasta",
   importImagesTitle: "Importar imagens",
@@ -291,6 +313,17 @@ const PT_BR: Translations = {
 const EN: Translations = {
   filesTab: "Files",
   gitTab: "Git",
+  historyTab: "History",
+  historyEmpty: "No changes recorded yet. Save a file or edit via MCP.",
+  historyLoading: "Loading history...",
+  historyFilterAll: "All",
+  historyFilterUser: "You",
+  historyFilterAi: "AI",
+  historyOnlyActiveFile: "Active file only",
+  historyAuthorYou: "You",
+  historyRefreshTitle: "Refresh history",
+  historyTruncatedHint: "Diff truncated at the 30-line limit.",
+  historyOpenFileTitle: "Open file",
   newFileTitle: "New file (.tex, .bib, .sty)",
   newFolderTitle: "New folder",
   importImagesTitle: "Import images",
@@ -452,6 +485,17 @@ const EN: Translations = {
 const ES: Translations = {
   filesTab: "Archivos",
   gitTab: "Git",
+  historyTab: "Historial",
+  historyEmpty: "Aún no hay cambios registrados. Guarda un archivo o edita vía MCP.",
+  historyLoading: "Cargando historial...",
+  historyFilterAll: "Todos",
+  historyFilterUser: "Tú",
+  historyFilterAi: "IA",
+  historyOnlyActiveFile: "Solo archivo abierto",
+  historyAuthorYou: "Tú",
+  historyRefreshTitle: "Actualizar historial",
+  historyTruncatedHint: "Diff truncado en el límite de 30 líneas.",
+  historyOpenFileTitle: "Abrir archivo",
   newFileTitle: "Nuevo archivo (.tex, .bib, .sty)",
   newFolderTitle: "Nueva carpeta",
   importImagesTitle: "Importar imágenes",

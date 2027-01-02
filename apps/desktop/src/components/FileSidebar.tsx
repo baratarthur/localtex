@@ -3,9 +3,10 @@ import type { Translations } from "../i18n/translations";
 import type { ActiveLockView, ProjectEntryNode } from "../types";
 import { isImagePath } from "../utils/fileTypes";
 import { GitPanel } from "./GitPanel";
+import { HistoryPanel } from "./HistoryPanel";
 
 type CreateKind = "file" | "folder" | null;
-type SidebarTab = "files" | "git";
+type SidebarTab = "files" | "git" | "history";
 
 interface MoveItem {
   path: string;
@@ -23,6 +24,7 @@ interface FileSidebarProps {
   collapsedFolders: Set<string>;
   activeFilePath: string | null;
   allLocks: ActiveLockView[];
+  historyRefreshSeq: number;
   t: Translations;
   externalCreateTrigger: { kind: "file" | "folder"; seq: number } | null;
   onToggleOpen: () => void;
@@ -50,6 +52,7 @@ export function FileSidebar({
   collapsedFolders,
   activeFilePath,
   allLocks,
+  historyRefreshSeq,
   t,
   externalCreateTrigger,
   onToggleOpen,
@@ -354,6 +357,15 @@ export function FileSidebar({
           >
             {t.gitTab}
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "history"}
+            className={`sidebar-tab ${activeTab === "history" ? "active" : ""}`}
+            onClick={() => setActiveTab("history")}
+          >
+            {t.historyTab}
+          </button>
         </div>
         <button
           type="button"
@@ -373,6 +385,14 @@ export function FileSidebar({
           t={t}
           onStatusMessage={onStatusMessage}
           onRepoChanged={onRepoChanged}
+        />
+      ) : activeTab === "history" ? (
+        <HistoryPanel
+          projectId={projectId}
+          activeFilePath={activeFilePath}
+          refreshSeq={historyRefreshSeq}
+          t={t}
+          onSelectFile={onSelectFile}
         />
       ) : (
         <>

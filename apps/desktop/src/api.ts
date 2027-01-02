@@ -6,6 +6,7 @@ import type {
   CompilerKind,
   ConflictStrategy,
   GitStatusSummary,
+  HistoryEntry,
   ImagePayload,
   ImportPlan,
   ProjectEntryNode,
@@ -362,4 +363,12 @@ export async function gitPush(projectId: string): Promise<string> {
 export async function watchProject(projectId: string | null): Promise<void> {
   if (!isTauriRuntime()) return;
   return invoke<void>("watch_project", { projectId });
+}
+
+export async function listProjectHistory(
+  projectId: string,
+  limit = 200
+): Promise<HistoryEntry[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<HistoryEntry[]>("list_project_history", { projectId, limit });
 }

@@ -125,3 +125,27 @@ export interface SyncTexPosition {
   x_pt: number;
   y_pt: number;
 }
+
+export type ChangeSource = "user_save" | "mcp_edit";
+
+export interface HistoryDiffHunk {
+  start_line: number;
+  end_line: number;
+  removed: string[];
+  added: string[];
+}
+
+export interface HistoryEntry {
+  id: string;
+  timestamp_ms: number;
+  file_path: string;
+  author: string;
+  is_ai: boolean;
+  source: ChangeSource;
+  start_line: number;
+  end_line: number;
+  added_count: number;
+  removed_count: number;
+  hunks: HistoryDiffHunk[];
+  truncated: boolean;
+}

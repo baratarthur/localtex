@@ -111,6 +111,7 @@ export default function App() {
   const [pdfSyncTarget, setPdfSyncTarget] = useState<SyncTexPosition | null>(null);
   const [pdfJumpSeq, setPdfJumpSeq] = useState(0);
   const [externalChangePending, setExternalChangePending] = useState(false);
+  const [historyRefreshSeq, setHistoryRefreshSeq] = useState(0);
 
   const viewStateReadyRef = useRef(false);
   const scrollTopRef = useRef<number | null>(null);
@@ -338,6 +339,7 @@ export default function App() {
   const syncFromDisk = useCallback(
     async (projectId: string, changedPaths?: string[]) => {
       await refreshEntries(projectId, false);
+      setHistoryRefreshSeq((prev) => prev + 1);
       if (!activeFilePath) return;
       const shouldCheckActive =
         !changedPaths ||
@@ -545,6 +547,7 @@ export default function App() {
   const handleRepoChanged = useCallback(async () => {
     if (!activeProjectId) return;
     await refreshEntries(activeProjectId, false);
+    setHistoryRefreshSeq((prev) => prev + 1);
     if (activeFilePath && !isImagePath(activeFilePath)) {
       try {
         const payload = await readProjectFile(activeProjectId, activeFilePath);
@@ -802,6 +805,7 @@ export default function App() {
         setDirty(false);
         setExternalChangePending(false);
       }
+      setHistoryRefreshSeq((prev) => prev + 1);
       setStatusMsg(`Salvo: ${updated.path}`);
     } catch (err) {
       setStatusMsg(`Erro ao salvar: ${String(err)}`);
@@ -1313,6 +1317,7 @@ export default function App() {
           collapsedFolders={collapsedFolders}
           activeFilePath={activeFilePath}
           allLocks={allLocks}
+          historyRefreshSeq={historyRefreshSeq}
           t={t}
           externalCreateTrigger={externalCreateTrigger}
           onToggleOpen={() => setSidebarOpen((prev) => !prev)}
