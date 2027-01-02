@@ -30,6 +30,7 @@ import {
   saveProjectFile,
   saveProjectViewState,
   setProjectCompiler,
+  watchProject,
 } from "./api";
 import { AboutDialog } from "./components/AboutDialog";
 import { CloneDialog } from "./components/CloneDialog";
@@ -109,6 +110,7 @@ export default function App() {
   const [initialScrollTop, setInitialScrollTop] = useState<number | null>(null);
   const [pdfSyncTarget, setPdfSyncTarget] = useState<SyncTexPosition | null>(null);
   const [pdfJumpSeq, setPdfJumpSeq] = useState(0);
+  const [externalChangePending, setExternalChangePending] = useState(false);
 
   const viewStateReadyRef = useRef(false);
   const scrollTopRef = useRef<number | null>(null);
@@ -120,11 +122,18 @@ export default function App() {
   const queuedCompileRef = useRef(false);
   const draftContentRef = useRef(draftContent);
   const dirtyRef = useRef(dirty);
+  const editorModeRef = useRef<EditorMode>(editorMode);
+  const currentFileLocksCountRef = useRef(0);
+  const prevFileLockStateRef = useRef<{ key: string; count: number }>({
+    key: "",
+    count: 0,
+  });
   const blockUndoStackRef = useRef<ProjectFilePayload["blocks"][]>([]);
   const blockRedoStackRef = useRef<ProjectFilePayload["blocks"][]>([]);
 
   draftContentRef.current = draftContent;
   dirtyRef.current = dirty;
+  editorModeRef.current = editorMode;
 
   const t = useMemo(() => getTranslations(preferences.language), [preferences.language]);
   const conflictResolverRef = useRef<
@@ -231,6 +240,7 @@ export default function App() {
     setInitialScrollTop(null);
     scrollTopRef.current = null;
     setPdfSyncTarget(null);
+    setExternalChangePending(false);
     lastLocatedRef.current = null;
 
     void Promise.all([
@@ -282,6 +292,7 @@ export default function App() {
   }, [activeProjectId]);
 
   useEffect(() => {
+    setExternalChangePending(false);
     if (!activeProjectId || !activeFilePath) {
       setFileData(null);
       setImageData(null);
@@ -324,6 +335,106 @@ export default function App() {
     };
   }, [activeProjectId, activeFilePath]);
 
+  const syncFromDisk = useCallback(
+    async (projectId: string, changedPaths?: string[]) => {
+      await refreshEntries(projectId, false);
+      if (!activeFilePath) return;
+      const shouldCheckActive =
+        !changedPaths ||
+        changedPaths.length === 0 ||
+        changedPaths.includes(activeFilePath);
+      if (!shouldCheckActive) return;
+
+      // No Modo Código, adia o reload do conteúdo enquanto a IA ainda segura locks neste arquivo
+      if (editorModeRef.current === "raw" && currentFileLocksCountRef.current > 0) {
+        return;
+      }
+
+      if (isImagePath(activeFilePath)) {
+        try {
+          const img = await readProjectImage(projectId, activeFilePath);
+          setImageData(img);
+        } catch {
+          // ignora se a imagem foi removida externamente
+        }
+        return;
+      }
+
+      try {
+        const payload = await readProjectFile(projectId, activeFilePath);
+        if (payload.raw_content === draftContentRef.current) {
+          return;
+        }
+        if (!dirtyRef.current) {
+          setFileData(payload);
+          setDraftContent(payload.raw_content);
+          setExternalChangePending(false);
+        } else {
+          setExternalChangePending(true);
+        }
+      } catch {
+        // ignora se o arquivo foi removido ou ainda está sendo escrito externamente
+      }
+    },
+    [activeFilePath, refreshEntries]
+  );
+
+  // Ativa o watcher nativo de arquivos no backend Rust para o projeto aberto
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    if (!activeProjectId) {
+      void watchProject(null);
+      return;
+    }
+    void watchProject(activeProjectId);
+    return () => {
+      void watchProject(null);
+    };
+  }, [activeProjectId]);
+
+  // Recebe eventos coalescidos do backend Rust quando arquivos mudam no disco
+  useEffect(() => {
+    if (!isTauriRuntime() || !activeProjectId) return;
+    let unlisten: (() => void) | null = null;
+    void listen<{ project_id: string; paths: string[] }>(
+      "project-files-changed",
+      (event) => {
+        if (event.payload.project_id === activeProjectId) {
+          void syncFromDisk(activeProjectId, event.payload.paths);
+        }
+      }
+    ).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [activeProjectId, syncFromDisk]);
+
+  const handleManualRefresh = useCallback(async () => {
+    if (!activeProjectId) return;
+    await syncFromDisk(activeProjectId);
+    setStatusMsg("Arquivos sincronizados com o disco.");
+  }, [activeProjectId, syncFromDisk]);
+
+  const handleReloadFromDisk = useCallback(async () => {
+    if (!activeProjectId || !activeFilePath || isImagePath(activeFilePath)) return;
+    try {
+      const payload = await readProjectFile(activeProjectId, activeFilePath);
+      setFileData(payload);
+      setDraftContent(payload.raw_content);
+      setDirty(false);
+      setExternalChangePending(false);
+      setStatusMsg(`Arquivo recarregado do disco: ${payload.path}`);
+    } catch (err) {
+      setStatusMsg(`Erro ao recarregar arquivo: ${String(err)}`);
+    }
+  }, [activeProjectId, activeFilePath]);
+
+  const handleDismissExternalChange = useCallback(() => {
+    setExternalChangePending(false);
+  }, []);
+
   // Poll de locks ativos (1.5s) para refletir locks feitos por agentes MCP em tempo real
   useEffect(() => {
     if (!activeProjectId) return;
@@ -364,10 +475,30 @@ export default function App() {
     [allLocks, activeFilePath]
   );
 
+  currentFileLocksCountRef.current = currentFileLocks.length;
+
   const fileLevelLock = useMemo(
     () => currentFileLocks.find((l) => l.block_id === null) ?? null,
     [currentFileLocks]
   );
+
+  const rawModeAiLocked = Boolean(
+    fileData?.kind === "tex" && editorMode === "raw" && currentFileLocks.length > 0
+  );
+  const saveBlocked = Boolean(fileLevelLock) || rawModeAiLocked;
+
+  // Fast reload assim que todos os locks do arquivo ativo são liberados
+  useEffect(() => {
+    const key = `${activeProjectId ?? ""}::${activeFilePath ?? ""}`;
+    const prev = prevFileLockStateRef.current;
+    const count = currentFileLocks.length;
+    prevFileLockStateRef.current = { key, count };
+
+    if (prev.key !== key) return;
+    if (prev.count > 0 && count === 0 && activeProjectId) {
+      void syncFromDisk(activeProjectId, activeFilePath ? [activeFilePath] : undefined);
+    }
+  }, [activeProjectId, activeFilePath, currentFileLocks.length, syncFromDisk]);
 
   const lockedBlockOwners = useMemo(() => {
     const map = new Map<string, string>();
@@ -669,6 +800,7 @@ export default function App() {
       }
       if (draftContentRef.current === contentToSave) {
         setDirty(false);
+        setExternalChangePending(false);
       }
       setStatusMsg(`Salvo: ${updated.path}`);
     } catch (err) {
@@ -760,6 +892,7 @@ export default function App() {
       setFileData(payload);
       setDraftContent(payload.raw_content);
       setDirty(false);
+      setExternalChangePending(false);
       setStatusMsg(`Alterações descartadas: ${payload.path}`);
     } catch (err) {
       setStatusMsg(`Erro ao recarregar arquivo: ${String(err)}`);
@@ -787,6 +920,13 @@ export default function App() {
   // Atalhos globais: F11 (Modo Foco), Esc (sai do Foco), Ctrl+S (salva e compila), Ctrl+, (Preferências), Ctrl+Z/Y estrutural
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "F5") {
+        e.preventDefault();
+        if (activeProjectId) {
+          void handleManualRefresh();
+        }
+        return;
+      }
       if (e.key === "F11") {
         e.preventDefault();
         void toggleFocusMode();
@@ -819,7 +959,7 @@ export default function App() {
           return;
         }
         void (async () => {
-          if (dirtyRef.current && !fileLevelLock) {
+          if (dirtyRef.current && !saveBlocked) {
             await handleSave(draftContentRef.current, true);
           }
           await handleCompile(true);
@@ -867,7 +1007,7 @@ export default function App() {
 
   // Auto-compilação com debounce de 2,5s dentro do Modo Foco (fila coalescente: mantém só a última alteração)
   useEffect(() => {
-    if (!focusMode || !autoCompileEnabled || !dirty || !activeProjectId || fileLevelLock) {
+    if (!focusMode || !autoCompileEnabled || !dirty || !activeProjectId || saveBlocked) {
       return;
     }
     const timer = window.setTimeout(() => {
@@ -879,7 +1019,7 @@ export default function App() {
     }, 2000);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusMode, autoCompileEnabled, dirty, draftContent, activeProjectId, fileLevelLock]);
+  }, [focusMode, autoCompileEnabled, dirty, draftContent, activeProjectId, saveBlocked]);
 
   // Listener dos itens do menu nativo do SO (Arquivo / Preferências)
   const menuHandlersRef = useRef({
@@ -919,7 +1059,7 @@ export default function App() {
     save: () => {
       if (!activeProjectId || compiling) return;
       void (async () => {
-        if (dirty && !fileLevelLock) {
+        if (dirty && !saveBlocked) {
           await handleSave();
         }
         await handleCompile();
@@ -997,7 +1137,7 @@ export default function App() {
       return;
     }
 
-    if (dirtyRef.current && !fileLevelLock) {
+    if (dirtyRef.current && !saveBlocked) {
       await handleSave(draftContentRef.current, preserveBlocksOnSave);
     }
     const targetTex =
@@ -1139,7 +1279,7 @@ export default function App() {
         hasProject={Boolean(activeProjectId)}
         compiler={compiler}
         dirty={dirty}
-        fileLocked={Boolean(fileLevelLock)}
+        fileLocked={saveBlocked}
         compiling={compiling}
         focusMode={focusMode}
         autoCompileEnabled={autoCompileEnabled}
@@ -1184,6 +1324,7 @@ export default function App() {
           onMoveEntries={handleMoveEntries}
           onRequestDelete={(path, isDir) => setDeleteTarget({ path, isDir })}
           onUploadImages={() => void handleUploadImages()}
+          onRefreshFiles={() => void handleManualRefresh()}
           onStatusMessage={setStatusMsg}
           onRepoChanged={handleRepoChanged}
         />
@@ -1208,10 +1349,14 @@ export default function App() {
           imageData={imageData}
           draftContent={draftContent}
           fileLevelLock={fileLevelLock}
+          currentFileLocks={currentFileLocks}
+          externalChangePending={externalChangePending}
           lockedBlockOwners={lockedBlockOwners}
           hasPdf={Boolean(pdfBytes && compileResult?.success)}
           initialScrollTop={initialScrollTop}
           t={t}
+          onReloadFromDisk={() => void handleReloadFromDisk()}
+          onDismissExternalChange={handleDismissExternalChange}
           onNewProject={() => {
             setNewProjectError(null);
             setNewProjectOpen(true);

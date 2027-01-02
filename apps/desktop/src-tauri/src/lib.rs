@@ -4,6 +4,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
+mod watcher;
+
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use localtex_core::blocks::{parse_blocks, TexBlock};
@@ -78,6 +80,7 @@ pub struct AppState {
     pub session_file: Arc<RwLock<Option<PathBuf>>>,
     pub startup_warning: Arc<RwLock<Option<String>>>,
     pub preferences: Arc<RwLock<UserPreferences>>,
+    pub watcher: Arc<tokio::sync::Mutex<watcher::ProjectWatcherManager>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -117,6 +120,27 @@ async fn get_startup_warning(state: State<'_, AppState>) -> Result<Option<String
 #[tauri::command]
 async fn get_preferences(state: State<'_, AppState>) -> Result<UserPreferences, String> {
     Ok(state.preferences.read().await.clone())
+}
+
+#[tauri::command]
+async fn watch_project(
+    project_id: Option<String>,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let Some(pid) = project_id else {
+        state.watcher.lock().await.stop();
+        return Ok(());
+    };
+
+    let root = {
+        let ws = state.workspace.read().await;
+        let entry = ws.get(&pid).map_err(|e| format!("{e:?}"))?;
+        entry.project.root().to_path_buf()
+    };
+
+    let mut manager = state.watcher.lock().await;
+    manager.watch_project(pid, root, app)
 }
 
 #[tauri::command]
@@ -1243,6 +1267,9 @@ pub fn run() {
     let session_file = Arc::new(RwLock::new(None));
     let startup_warning = Arc::new(RwLock::new(None));
     let preferences = Arc::new(RwLock::new(UserPreferences::default()));
+    let watcher = Arc::new(tokio::sync::Mutex::new(
+        watcher::ProjectWatcherManager::default(),
+    ));
 
     let state = AppState {
         workspace: workspace.clone(),
@@ -1250,6 +1277,7 @@ pub fn run() {
         session_file: session_file.clone(),
         startup_warning: startup_warning.clone(),
         preferences: preferences.clone(),
+        watcher,
     };
 
     tauri::Builder::default()
@@ -1350,6 +1378,7 @@ pub fn run() {
             save_preferences,
             list_projects,
             open_project_folder,
+            watch_project,
             list_project_files,
             list_project_entries,
             create_project_folder,

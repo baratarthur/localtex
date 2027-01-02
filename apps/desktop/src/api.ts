@@ -358,3 +358,8 @@ export async function gitPull(projectId: string): Promise<string> {
 export async function gitPush(projectId: string): Promise<string> {
   return invoke<string>("git_push", { projectId });
 }
+
+export async function watchProject(projectId: string | null): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("watch_project", { projectId });
+}

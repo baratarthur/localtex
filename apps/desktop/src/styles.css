@@ -281,6 +281,68 @@ body,
   outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
+.file-row.is-ai-active {
+  background: color-mix(in srgb, var(--lock-border) 10%, transparent);
+}
+
+.file-item-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-activity-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--lock-border);
+  flex-shrink: 0;
+}
+
+.ai-activity-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--lock-bg);
+  border: 1px solid var(--lock-border);
+  color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ai-folder-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lock-border);
+  flex-shrink: 0;
+  margin-left: 6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ai-activity-icon,
+  .ai-folder-dot {
+    animation: ai-pulse 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes ai-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
 .file-row.drop-target-dir {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   outline: 1.5px dashed var(--accent);
@@ -468,6 +530,10 @@ body,
   padding: 6px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-surface);
+}
+
+.sidebar-refresh-btn {
+  margin-left: auto;
 }
 
 .btn-sm {
@@ -986,6 +1052,139 @@ body,
   border-bottom: 1px solid var(--lock-border);
   font-size: 12.5px;
   font-weight: 500;
+}
+
+.external-change-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.external-change-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.code-mode-container {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.code-mode-lock-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--bg-app) 80%, transparent);
+  backdrop-filter: blur(4px);
+}
+
+.code-mode-lock-arrow {
+  position: absolute;
+  top: 6px;
+  right: 16px;
+  color: var(--accent);
+  pointer-events: none;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
+}
+
+.code-mode-lock-card {
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 24px 26px;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--lock-border);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.22);
+}
+
+.code-mode-lock-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--lock-bg);
+  border: 1px solid var(--lock-border);
+  color: var(--lock-border);
+}
+
+.code-mode-lock-card strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.code-mode-lock-owners {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--lock-bg);
+  border: 1px solid var(--lock-border);
+  color: var(--text-primary);
+}
+
+.code-mode-lock-card p {
+  margin: 2px 0 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.btn-mode-toggle.is-guided-target {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-surface));
+  color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .code-mode-lock-arrow {
+    animation: arrow-bounce 1.2s ease-in-out infinite;
+  }
+
+  .btn-mode-toggle.is-guided-target {
+    animation: target-glow 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes arrow-bounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes target-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 42%, transparent);
+  }
 }
 
 .preview-area {

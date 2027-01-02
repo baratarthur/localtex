@@ -7,6 +7,16 @@ export interface Translations {
   newFileTitle: string;
   newFolderTitle: string;
   importImagesTitle: string;
+  refreshFilesTitle: string;
+  externalChangeBanner: string;
+  reloadFromDiskBtn: string;
+  keepLocalDraftBtn: string;
+  aiBadgeLabel: string;
+  aiEditingFileTooltip: (owners: string, blockCount: number, isWholeFile: boolean) => string;
+  aiEditingCodeLockTitle: string;
+  aiEditingCodeLockOwners: (owners: string) => string;
+  aiEditingCodeLockHint: string;
+  switchToBlocksModeBtn: string;
   discard: string;
   discardTitle: string;
   saveTitle: string;
@@ -123,6 +133,20 @@ const PT_BR: Translations = {
   newFileTitle: "Novo arquivo (.tex, .bib, .sty)",
   newFolderTitle: "Nova pasta",
   importImagesTitle: "Importar imagens",
+  refreshFilesTitle: "Atualizar arquivos (F5)",
+  externalChangeBanner: "Este arquivo foi alterado no disco fora do editor.",
+  reloadFromDiskBtn: "Recarregar",
+  keepLocalDraftBtn: "Ignorar",
+  aiBadgeLabel: "IA",
+  aiEditingFileTooltip: (owners, blockCount, isWholeFile) =>
+    isWholeFile
+      ? `${owners} está editando o arquivo inteiro`
+      : `${owners} está editando ${blockCount} ${blockCount === 1 ? "bloco" : "blocos"} neste arquivo`,
+  aiEditingCodeLockTitle: "IA editando este arquivo",
+  aiEditingCodeLockOwners: (owners) => `Agente ativo: ${owners}`,
+  aiEditingCodeLockHint:
+    "O Modo Código fica temporariamente bloqueado enquanto a IA altera este arquivo para evitar sobrescritas. Use o Modo Blocos para editar outros trechos em paralelo.",
+  switchToBlocksModeBtn: "Ir para Modo Blocos",
   discard: "Descartar",
   discardTitle: "Descartar alterações não salvas",
   saveTitle: "Salvar (Ctrl+S)",
@@ -270,6 +294,20 @@ const EN: Translations = {
   newFileTitle: "New file (.tex, .bib, .sty)",
   newFolderTitle: "New folder",
   importImagesTitle: "Import images",
+  refreshFilesTitle: "Refresh files (F5)",
+  externalChangeBanner: "This file was modified on disk outside the editor.",
+  reloadFromDiskBtn: "Reload",
+  keepLocalDraftBtn: "Ignore",
+  aiBadgeLabel: "AI",
+  aiEditingFileTooltip: (owners, blockCount, isWholeFile) =>
+    isWholeFile
+      ? `${owners} is editing the whole file`
+      : `${owners} is editing ${blockCount} ${blockCount === 1 ? "block" : "blocks"} in this file`,
+  aiEditingCodeLockTitle: "AI is editing this file",
+  aiEditingCodeLockOwners: (owners) => `Active agent: ${owners}`,
+  aiEditingCodeLockHint:
+    "Code Mode is temporarily locked while the AI edits this file to prevent overwrites. Switch to Blocks Mode to edit other sections in parallel.",
+  switchToBlocksModeBtn: "Switch to Blocks Mode",
   discard: "Discard",
   discardTitle: "Discard unsaved changes",
   saveTitle: "Save (Ctrl+S)",
@@ -417,6 +455,20 @@ const ES: Translations = {
   newFileTitle: "Nuevo archivo (.tex, .bib, .sty)",
   newFolderTitle: "Nueva carpeta",
   importImagesTitle: "Importar imágenes",
+  refreshFilesTitle: "Actualizar archivos (F5)",
+  externalChangeBanner: "Este archivo fue modificado en el disco fuera del editor.",
+  reloadFromDiskBtn: "Recargar",
+  keepLocalDraftBtn: "Ignorar",
+  aiBadgeLabel: "IA",
+  aiEditingFileTooltip: (owners, blockCount, isWholeFile) =>
+    isWholeFile
+      ? `${owners} está editando el archivo completo`
+      : `${owners} está editando ${blockCount} ${blockCount === 1 ? "bloque" : "bloques"} en este archivo`,
+  aiEditingCodeLockTitle: "La IA está editando este archivo",
+  aiEditingCodeLockOwners: (owners) => `Agente activo: ${owners}`,
+  aiEditingCodeLockHint:
+    "El Modo Código está bloqueado temporalmente mientras la IA edita este archivo para evitar sobrescrituras. Usa el Modo Bloques para editar otras secciones en paralelo.",
+  switchToBlocksModeBtn: "Ir al Modo Bloques",
   discard: "Descartar",
   discardTitle: "Descartar cambios no guardados",
   saveTitle: "Guardar (Ctrl+S)",

@@ -34,6 +34,7 @@ interface FileSidebarProps {
   onMoveEntries: (items: MoveItem[], toDirRel: string) => Promise<void>;
   onRequestDelete: (path: string, isDir: boolean) => void;
   onUploadImages: () => void;
+  onRefreshFiles: () => void;
   onStatusMessage: (msg: string) => void;
   onRepoChanged: () => Promise<void>;
 }
@@ -60,6 +61,7 @@ export function FileSidebar({
   onMoveEntries,
   onRequestDelete,
   onUploadImages,
+  onRefreshFiles,
   onStatusMessage,
   onRepoChanged,
 }: FileSidebarProps) {
@@ -416,6 +418,18 @@ export function FileSidebar({
               <polyline points="21 15 16 10 5 21" />
             </svg>
           </button>
+          <button
+            type="button"
+            className="btn btn-icon btn-sm sidebar-refresh-btn"
+            title={t.refreshFilesTitle}
+            aria-label={t.refreshFilesTitle}
+            onClick={onRefreshFiles}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10" />
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+            </svg>
+          </button>
         </div>
       )}
 
@@ -478,6 +492,7 @@ export function FileSidebar({
               const isSelectedDir = selectedFolder === entry.path;
               const isCollapsed = collapsedFolders.has(entry.path);
               const isDropTarget = dropTargetDir === entry.path;
+              const hasAiActivityInside = isEntryLocked(entry.path, true);
               return (
                 <div
                   key={`dir:${entry.path}`}
@@ -503,6 +518,13 @@ export function FileSidebar({
                     <span>
                       {isCollapsed ? "▸" : "▾"} 📁 {displayName}/
                     </span>
+                    {isCollapsed && hasAiActivityInside && (
+                      <span
+                        className="ai-folder-dot"
+                        title={t.aiEditingCodeLockTitle}
+                        aria-label={t.aiEditingCodeLockTitle}
+                      />
+                    )}
                   </button>
                   <button
                     type="button"
@@ -520,14 +542,22 @@ export function FileSidebar({
               );
             }
 
-            const fileLockCount = allLocks.filter((l) => l.file_path === entry.path).length;
+            const fileLocks = allLocks.filter((l) => l.file_path === entry.path);
+            const fileLockCount = fileLocks.length;
+            const hasWholeFileLock = fileLocks.some((l) => l.block_id === null);
+            const blockCount = fileLocks.filter((l) => l.block_id !== null).length;
+            const owners = Array.from(new Set(fileLocks.map((l) => l.owner))).join(", ");
+            const aiTooltip =
+              fileLockCount > 0
+                ? t.aiEditingFileTooltip(owners, blockCount, hasWholeFileLock)
+                : "";
             const icon = isImagePath(entry.path) ? "🖼️" : "📄";
             return (
               <div
                 key={`file:${entry.path}`}
-                className={`file-row ${isMultiSelected ? "is-multi-selected" : ""} ${
-                  isBeingDragged ? "is-dragging-item" : ""
-                }`}
+                className={`file-row ${fileLockCount > 0 ? "is-ai-active" : ""} ${
+                  isMultiSelected ? "is-multi-selected" : ""
+                } ${isBeingDragged ? "is-dragging-item" : ""}`}
                 onPointerDown={(e) => startEntryPointerDown(e, entry.path, false)}
               >
                 <button
@@ -543,24 +573,48 @@ export function FileSidebar({
                     onSelectFile(entry.path);
                   }}
                 >
-                    <span>
-                      {icon} {displayName}
-                    </span>
-                    {fileLockCount > 0 && (
-                      <span className="lock-badge" title="Bloqueado por agente MCP">
-                        Lock {fileLockCount}
+                  <span className="file-item-label">
+                    {fileLockCount > 0 ? (
+                      <span
+                        className="ai-activity-icon"
+                        title={aiTooltip}
+                        aria-label={aiTooltip}
+                      >
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.1"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" />
+                        </svg>
                       </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className="delete-entry-btn"
-                    disabled={fileLockCount > 0}
-                    title={
-                      fileLockCount > 0
-                        ? "Arquivo bloqueado por agente MCP"
-                        : `Excluir arquivo ${entry.path}`
-                    }
+                    ) : (
+                      icon
+                    )}{" "}
+                    {displayName}
+                  </span>
+                  {fileLockCount > 0 && (
+                    <span className="ai-activity-badge" title={aiTooltip}>
+                      {t.aiBadgeLabel}
+                      {!hasWholeFileLock && blockCount > 0 ? ` · ${blockCount}` : ""}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="delete-entry-btn"
+                  disabled={fileLockCount > 0}
+                  title={
+                    fileLockCount > 0
+                      ? aiTooltip
+                      : `Excluir arquivo ${entry.path}`
+                  }
                     aria-label={`Excluir arquivo ${entry.path}`}
                     onClick={(e) => {
                       e.stopPropagation();

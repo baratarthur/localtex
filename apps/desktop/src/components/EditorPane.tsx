@@ -17,10 +17,14 @@ interface EditorPaneProps {
   imageData: ImagePayload | null;
   draftContent: string;
   fileLevelLock: ActiveLockView | null;
+  currentFileLocks: ActiveLockView[];
+  externalChangePending: boolean;
   lockedBlockOwners: Map<string, string>;
   hasPdf: boolean;
   initialScrollTop: number | null;
   t: Translations;
+  onReloadFromDisk: () => void;
+  onDismissExternalChange: () => void;
   onNewProject: () => void;
   onOpenFolder: () => void;
   onCloneRepo: () => void;
@@ -43,10 +47,14 @@ export function EditorPane({
   imageData,
   draftContent,
   fileLevelLock,
+  currentFileLocks,
+  externalChangePending,
   lockedBlockOwners,
   hasPdf,
   initialScrollTop,
   t,
+  onReloadFromDisk,
+  onDismissExternalChange,
   onNewProject,
   onOpenFolder,
   onCloneRepo,
@@ -67,6 +75,13 @@ export function EditorPane({
   const pendingBlockSyncLineRef = useRef<number | null>(null);
 
   const blocks = fileData?.blocks ?? [];
+  const isCodeModeAiLocked = Boolean(
+    fileData?.kind === "tex" && editorMode === "raw" && currentFileLocks.length > 0
+  );
+  const aiOwners = useMemo(
+    () => Array.from(new Set(currentFileLocks.map((l) => l.owner))),
+    [currentFileLocks]
+  );
 
   // Ao voltar do Modo Código para o Modo Blocos, rola até o bloco da mesma linha
   useEffect(() => {
@@ -223,7 +238,9 @@ export function EditorPane({
             )}
             <button
               type="button"
-              className="btn btn-icon btn-sm"
+              className={`btn btn-icon btn-sm btn-mode-toggle${
+                isCodeModeAiLocked ? " is-guided-target" : ""
+              }`}
               title={editorMode === "blocks" ? t.codeMode : t.blocksMode}
               aria-label={editorMode === "blocks" ? t.codeMode : t.blocksMode}
               onClick={handleToggleModeSynced}
@@ -268,6 +285,20 @@ export function EditorPane({
         <div className="file-lock-banner">
           Arquivo bloqueado pelo agente <strong>{fileLevelLock.owner}</strong> (TTL: 3 min de
           inatividade). Edição temporariamente desabilitada.
+        </div>
+      )}
+
+      {externalChangePending && (
+        <div className="external-change-banner" role="alert">
+          <span>{t.externalChangeBanner}</span>
+          <div className="external-change-actions">
+            <button type="button" className="btn btn-sm btn-primary" onClick={onReloadFromDisk}>
+              {t.reloadFromDiskBtn}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={onDismissExternalChange}>
+              {t.keepLocalDraftBtn}
+            </button>
+          </div>
         </div>
       )}
 
@@ -338,19 +369,70 @@ export function EditorPane({
             onLocateLine={onLocateLine}
           />
         ) : (
-          <CodeMirrorEditor
-            value={draftContent}
-            fileKind={fileData.kind}
-            readOnly={Boolean(fileLevelLock)}
-            showLineNumbers
-            extraLabels={documentLabels}
-            scrollToLine={rawScrollToLine}
-            onChange={onRawChange}
-            onCursorLineChange={setCursorLine}
-            onTopLineChange={(line) => {
-              rawTopLineRef.current = line;
-            }}
-          />
+          <div className="code-mode-container">
+            <CodeMirrorEditor
+              value={draftContent}
+              fileKind={fileData.kind}
+              readOnly={Boolean(fileLevelLock) || isCodeModeAiLocked}
+              showLineNumbers
+              extraLabels={documentLabels}
+              scrollToLine={rawScrollToLine}
+              onChange={onRawChange}
+              onCursorLineChange={setCursorLine}
+              onTopLineChange={(line) => {
+                rawTopLineRef.current = line;
+              }}
+            />
+
+            {isCodeModeAiLocked && (
+              <div className="code-mode-lock-overlay" role="dialog" aria-live="polite">
+                <div className="code-mode-lock-arrow" aria-hidden="true">
+                  <svg
+                    width="36"
+                    height="44"
+                    viewBox="0 0 36 44"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M18 40 L18 6" />
+                    <path d="M8 16 L18 5 L28 16" />
+                  </svg>
+                </div>
+
+                <div className="code-mode-lock-card">
+                  <div className="code-mode-lock-icon" aria-hidden="true">
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" />
+                    </svg>
+                  </div>
+                  <strong>{t.aiEditingCodeLockTitle}</strong>
+                  <span className="code-mode-lock-owners">
+                    {t.aiEditingCodeLockOwners(aiOwners.join(", "))}
+                  </span>
+                  <p>{t.aiEditingCodeLockHint}</p>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={handleToggleModeSynced}
+                  >
+                    {t.switchToBlocksModeBtn}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </div>
     </section>
