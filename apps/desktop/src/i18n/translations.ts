@@ -27,6 +27,14 @@ export interface Translations {
   autoCompileBtn: string;
   pdfPreview: string;
   pdfPageBadge: (page: number) => string;
+  pdfPageOf: (current: number, total: number) => string;
+  zoomInTitle: string;
+  zoomOutTitle: string;
+  zoomResetTitle: string;
+  fitWidthTitle: string;
+  compileErrorTitle: string;
+  compileErrorSubtitle: string;
+  pdfRenderError: string;
   logsBtn: string;
   copyLogsBtn: string;
   copyLogsCopied: string;
@@ -132,9 +140,17 @@ const PT_BR: Translations = {
   locateInPdf: "Localizar no PDF",
   focusModeBtn: "Modo Foco (F11)",
   exitFocusModeBtn: "Sair do Foco (F11 / Esc)",
-  autoCompileBtn: "Auto-compilar (2,5s)",
+  autoCompileBtn: "Auto-compilar (2s)",
   pdfPreview: "Preview PDF",
   pdfPageBadge: (page) => `Pág. ${page}`,
+  pdfPageOf: (current, total) => `Pág. ${current} / ${total}`,
+  zoomInTitle: "Aumentar zoom",
+  zoomOutTitle: "Diminuir zoom",
+  zoomResetTitle: "Resetar zoom (100%)",
+  fitWidthTitle: "Ajustar à largura",
+  compileErrorTitle: "Falha na compilação",
+  compileErrorSubtitle: "O PDF foi ocultado porque ocorreram erros. Corrija os itens abaixo e compile novamente.",
+  pdfRenderError: "Não foi possível renderizar o arquivo PDF.",
   logsBtn: "Logs",
   copyLogsBtn: "Copiar logs",
   copyLogsCopied: "Logs copiados!",
@@ -271,9 +287,17 @@ const EN: Translations = {
   locateInPdf: "Locate in PDF",
   focusModeBtn: "Focus Mode (F11)",
   exitFocusModeBtn: "Exit Focus (F11 / Esc)",
-  autoCompileBtn: "Auto-compile (2.5s)",
+  autoCompileBtn: "Auto-compile (2s)",
   pdfPreview: "PDF Preview",
   pdfPageBadge: (page) => `Page ${page}`,
+  pdfPageOf: (current, total) => `Page ${current} / ${total}`,
+  zoomInTitle: "Zoom in",
+  zoomOutTitle: "Zoom out",
+  zoomResetTitle: "Reset zoom (100%)",
+  fitWidthTitle: "Fit width",
+  compileErrorTitle: "Compilation failed",
+  compileErrorSubtitle: "The PDF preview was cleared because errors occurred. Fix the issues below and compile again.",
+  pdfRenderError: "Failed to render the PDF file.",
   logsBtn: "Logs",
   copyLogsBtn: "Copy logs",
   copyLogsCopied: "Logs copied!",
@@ -410,9 +434,17 @@ const ES: Translations = {
   locateInPdf: "Ubicar en PDF",
   focusModeBtn: "Modo Enfoque (F11)",
   exitFocusModeBtn: "Salir de Enfoque (F11 / Esc)",
-  autoCompileBtn: "Auto-compilar (2,5s)",
+  autoCompileBtn: "Auto-compilar (2s)",
   pdfPreview: "Vista previa PDF",
   pdfPageBadge: (page) => `Pág. ${page}`,
+  pdfPageOf: (current, total) => `Pág. ${current} / ${total}`,
+  zoomInTitle: "Acercar zoom",
+  zoomOutTitle: "Alejar zoom",
+  zoomResetTitle: "Restablecer zoom (100%)",
+  fitWidthTitle: "Ajustar al ancho",
+  compileErrorTitle: "Error de compilación",
+  compileErrorSubtitle: "La vista previa del PDF se ocultó porque hubo errores. Corrige los problemas y vuelve a compilar.",
+  pdfRenderError: "No se pudo renderizar el archivo PDF.",
   logsBtn: "Logs",
   copyLogsBtn: "Copiar logs",
   copyLogsCopied: "¡Logs copiados!",

@@ -214,8 +214,8 @@ export function BlockEditor({
                       onClick={() => onLocateLine(block.start_line)}
                     >
                       <svg
-                        width="13"
-                        height="13"
+                        width="16"
+                        height="16"
                         viewBox="0 0 24 24"
                         fill="none"
                         stroke="currentColor"

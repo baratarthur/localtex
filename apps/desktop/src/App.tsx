@@ -54,6 +54,7 @@ import type {
   ProjectFilePayload,
   ProjectSummary,
   ProjectTemplate,
+  SyncTexPosition,
   UserPreferences,
 } from "./types";
 import { isImagePath } from "./utils/fileTypes";
@@ -79,6 +80,7 @@ export default function App() {
   const [compiling, setCompiling] = useState(false);
   const [compileResult, setCompileResult] = useState<CompileResultPayload | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
   const [, setStatusMsg] = useState("Abra uma pasta local para começar.");
 
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -105,7 +107,7 @@ export default function App() {
   const [conflictFilePath, setConflictFilePath] = useState<string | null>(null);
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(new Set());
   const [initialScrollTop, setInitialScrollTop] = useState<number | null>(null);
-  const [pdfTargetPage, setPdfTargetPage] = useState<number | null>(null);
+  const [pdfSyncTarget, setPdfSyncTarget] = useState<SyncTexPosition | null>(null);
   const [pdfJumpSeq, setPdfJumpSeq] = useState(0);
 
   const viewStateReadyRef = useRef(false);
@@ -228,7 +230,7 @@ export default function App() {
     setCollapsedFolders(new Set());
     setInitialScrollTop(null);
     scrollTopRef.current = null;
-    setPdfTargetPage(null);
+    setPdfSyncTarget(null);
     lastLocatedRef.current = null;
 
     void Promise.all([
@@ -338,10 +340,11 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [activeProjectId]);
 
-  // Converte PDF base64 em Blob URL para o preview
+  // Converte PDF base64 em Uint8Array e Blob URL para o preview
   useEffect(() => {
     if (!compileResult?.pdf_base64) {
       setPdfUrl(null);
+      setPdfBytes(null);
       return;
     }
     const binary = atob(compileResult.pdf_base64);
@@ -349,6 +352,7 @@ export default function App() {
     for (let i = 0; i < binary.length; i += 1) {
       bytes[i] = binary.charCodeAt(i);
     }
+    setPdfBytes(bytes);
     const blob = new Blob([bytes], { type: "application/pdf" });
     const url = URL.createObjectURL(blob);
     setPdfUrl(url);
@@ -872,7 +876,7 @@ export default function App() {
       } else {
         void handleCompile(true);
       }
-    }, 2500);
+    }, 2000);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusMode, autoCompileEnabled, dirty, draftContent, activeProjectId, fileLevelLock]);
@@ -1023,14 +1027,14 @@ export default function App() {
             targetTex
           );
           if (pos && pos.page > 0) {
-            setPdfTargetPage(pos.page);
+            setPdfSyncTarget(pos);
             setPdfJumpSeq((prev) => prev + 1);
           }
         } catch {
           // ignora se o SyncTeX não puder ser consultado
         }
       } else if (!lastLocatedRef.current) {
-        setPdfTargetPage(null);
+        setPdfSyncTarget(null);
       }
       setStatusMsg(
         res.success
@@ -1060,7 +1064,7 @@ export default function App() {
         lastCompiledMainTexRef.current ?? undefined
       );
       if (pos && pos.page > 0) {
-        setPdfTargetPage(pos.page);
+        setPdfSyncTarget(pos);
         setPdfJumpSeq((prev) => prev + 1);
         setStatusMsg(`Localizado no PDF: página ${pos.page}`);
       } else {
@@ -1205,7 +1209,7 @@ export default function App() {
           draftContent={draftContent}
           fileLevelLock={fileLevelLock}
           lockedBlockOwners={lockedBlockOwners}
-          hasPdf={Boolean(pdfUrl)}
+          hasPdf={Boolean(pdfBytes && compileResult?.success)}
           initialScrollTop={initialScrollTop}
           t={t}
           onNewProject={() => {
@@ -1236,13 +1240,15 @@ export default function App() {
 
         <PreviewPane
           pdfUrl={pdfUrl}
+          pdfBytes={pdfBytes}
           pdfFileName={
             (activeFilePath?.endsWith(".tex")
               ? activeFilePath.split("/").pop()?.replace(/\.tex$/i, ".pdf")
               : null) ?? "documento.pdf"
           }
           compiling={compiling}
-          targetPage={pdfTargetPage}
+          compileFailed={compileResult !== null && !compileResult.success}
+          syncTarget={pdfSyncTarget}
           jumpSeq={pdfJumpSeq}
           diagnostics={compileResult?.diagnostics ?? []}
           rawLog={compileResult?.raw_log ?? ""}
